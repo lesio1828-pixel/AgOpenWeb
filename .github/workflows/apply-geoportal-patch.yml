@@ -1,0 +1,31 @@
+name: Apply Geoportal patch
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout develop
+        uses: actions/checkout@v4
+        with:
+          ref: develop
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Apply patch
+        run: |
+          test -f AgOpenWeb-Geoportal-preview-patch.zip
+          unzip -o AgOpenWeb-Geoportal-preview-patch.zip -d .
+          rm AgOpenWeb-Geoportal-preview-patch.zip
+
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Add Geoportal parcel and orthophoto integration"
+          git push origin HEAD:develop
