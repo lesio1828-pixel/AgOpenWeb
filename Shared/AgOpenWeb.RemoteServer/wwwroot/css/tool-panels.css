@@ -59,6 +59,14 @@
   font: inherit; }
 .bm-tbtn:hover { background: rgba(var(--ov),0.12); }
 .bm-tbtn img { width: 32px; height: 32px; flex: none; }
+.bm-geoicon { width: 32px; height: 32px; display: grid; place-items: center; flex: none; font-size: 30px; line-height: 1; color: #27c7e8; }
+.geoportal-preview { position: fixed; z-index: 120; left: 50%; bottom: 82px; transform: translateX(-50%);
+  width: min(420px, calc(100vw - 24px)); padding: 10px 12px; border: 1px solid rgba(39,199,232,.8);
+  border-radius: 10px; background: rgba(18,28,36,.94); color: #fff; box-shadow: 0 4px 18px rgba(0,0,0,.4); }
+.geoportal-preview[hidden] { display: none; }
+.geoportal-preview-title { font-size: 13px; font-weight: 700; text-align: center; margin-bottom: 8px; }
+.geoportal-preview-actions { display: flex; justify-content: center; gap: 8px; }
+.geoportal-preview-actions .dlg-btn { min-width: 112px; }
 .bm-tbtn:disabled { opacity: 0.35; cursor: default; }
 .bm-tlbl { font-size: 11px; line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
 .bm-plus { position: absolute; left: calc(50% + 9px); top: 22px; color: #F5F54D; font-weight: 700; font-size: 15px;

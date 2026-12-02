@@ -36,7 +36,7 @@ function tileQuadkey(x, y, z) {
   }
   return qk;
 }
-// Pick the Bing zoom whose ground resolution ≈ the screen resolution (1 tile px ≈ 1 css px).
+// Pick the tile zoom whose ground resolution ≈ the screen resolution (1 tile px ≈ 1 css px).
 function satZoom() {
   const z = Math.log2(156543.03392 * Math.cos(originLat * Math.PI / 180) * pxPerM);
   return Math.max(2, Math.min(20, Math.round(z)));
@@ -119,6 +119,73 @@ function drawSatelliteSk(canvas) {
     .forEach(([img, px, py, pz]) => drawSatTileSk(canvas, img, px, py, pz));
   for (const [img, tx, ty] of ready) drawSatTileSk(canvas, img, tx, ty, z);
 }
+// ---- temporary Geoportal orthophoto overlay for the cadastral preview ----
+// Separate from the Bing Draw-on-Map layer: the latter keeps its existing source and
+// saved-imagery behavior, while this GUGiK WMTS layer is shown only while reviewing a parcel.
+const ORTHO_RETRY_MS = 15000;
+const orthoTiles = new Map(); // "z/x/y" → { img, url, skImg, none, retryAt }
+function loadOrthoTile(t, x, y, z) {
+  const retry = () => { t.retryAt = performance.now() + ORTHO_RETRY_MS; };
+  t.retryAt = 0;
+  fetch('/ortotile/' + z + '/' + x + '/' + y)
+    .then(r => {
+      if (r.status === 404) { t.none = true; return null; }
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.blob();
+    })
+    .then(b => {
+      if (!b) return;
+      const im = new Image();
+      im.onload = () => { t.img = im; };
+      im.onerror = () => { URL.revokeObjectURL(im.src); retry(); };
+      im.src = t.url = URL.createObjectURL(b);
+    })
+    .catch(retry);
+}
+function getOrthoTile(x, y, z) {
+  const key = z + '/' + x + '/' + y;
+  let t = orthoTiles.get(key);
+  if (!t) {
+    t = { img: null, url: null, skImg: null, none: false, retryAt: 0 };
+    orthoTiles.set(key, t);
+    loadOrthoTile(t, x, y, z);
+    if (orthoTiles.size > 500) {
+      const k = orthoTiles.keys().next().value, ev = orthoTiles.get(k);
+      if (ev.skImg) ev.skImg.delete();
+      if (ev.url) URL.revokeObjectURL(ev.url);
+      orthoTiles.delete(k);
+    }
+  } else if (t.retryAt && performance.now() >= t.retryAt) loadOrthoTile(t, x, y, z);
+  if (t.img && !t.skImg) {
+    t.skImg = CK.MakeImageFromCanvasImageSource(t.img);
+    URL.revokeObjectURL(t.url); t.url = null; t.img = null;
+  }
+  return t;
+}
+function drawGeoportalOrthoSk(canvas) {
+  if (!geoportalOrthoEnabled || (!originLat && !originLon)) return;
+  const z = satZoom();
+  let halfW = Math.max((vw / 2) / pxPerM, 50), halfH = Math.max((vh / 2) / pxPerM, 50);
+  if (mapRotation !== 0) { const d = Math.hypot(halfW, halfH); halfW = halfH = d; }
+  const xMin = lonToTileX(enToLon(camE - halfW), z), xMax = lonToTileX(enToLon(camE + halfW), z);
+  const yMin = latToTileY(enToLat(camN + halfH), z), yMax = latToTileY(enToLat(camN - halfH), z);
+  if ((xMax - xMin) > 40 || (yMax - yMin) > 40 || xMax < xMin || yMax < yMin) return;
+  const fill = new Map(), ready = [];
+  for (let tx = xMin; tx <= xMax; tx++) for (let ty = yMin; ty <= yMax; ty++) {
+    const t = getOrthoTile(tx, ty, z);
+    if (t.skImg) { ready.push([t.skImg, tx, ty]); continue; }
+    for (let up = 1; up <= SAT_FILL_LEVELS && z - up >= 1; up++) {
+      const px = tx >> up, py = ty >> up, pz = z - up, key = pz + '/' + px + '/' + py;
+      const p = t.none ? getOrthoTile(px, py, pz) : orthoTiles.get(key);
+      if (p && p.skImg) { fill.set(key, [p.skImg, px, py, pz]); break; }
+      if (t.none && !p.none) break;
+    }
+  }
+  [...fill.values()].sort((a, b) => a[3] - b[3])
+    .forEach(([img, px, py, pz]) => drawSatTileSk(canvas, img, px, py, pz));
+  for (const [img, tx, ty] of ready) drawSatTileSk(canvas, img, tx, ty, z);
+}
+
 // Coverage offscreen → SkImage, re-snapshotted only when the cell grid changed
 // (cov.dirty). The world blit uses Linear (bilinear) sampling so the cell-grid edge
 // reads smooth instead of stair-stepped; see the blit call below for the mip-free

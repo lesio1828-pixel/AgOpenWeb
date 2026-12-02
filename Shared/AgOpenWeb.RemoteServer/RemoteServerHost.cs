@@ -20,6 +20,7 @@ using SkiaSharp;
 using AgOpenWeb.Models.State;
 using AgOpenWeb.Services;
 using AgOpenWeb.Services.Interfaces;
+using AgOpenWeb.Services.Geoportal;
 
 namespace AgOpenWeb.RemoteServer;
 
@@ -448,6 +449,56 @@ public sealed class RemoteServerHost
             var web = GetBackpicForWeb(im.Path);
             return web is { } w ? SimpleWebServer.Response.Bytes(w.Bytes, w.ContentType)
                                  : SimpleWebServer.Response.NotFound;
+        });
+
+        // Cadastral parcel preview from the official GUGiK EGiB WFS. The live GPS fix
+        // and the open field origin are read host-side; the browser never supplies a
+        // replacement boundary. Applying the preview remains a separate, control-gated action.
+        server.MapGet("/geoportal/parcel", async () =>
+        {
+            try
+            {
+                if (state.Vehicle.FixQuality <= 0)
+                    return new SimpleWebServer.Response(409, "application/json",
+                        System.Text.Encoding.UTF8.GetBytes("{\"error\":\"Brak aktualnego fixa GPS.\"}"), noStore);
+                var parcel = await GeoportalWfsClient.FindContainingParcelAsync(
+                    state.Vehicle.Latitude, state.Vehicle.Longitude,
+                    state.Field.OriginLatitude, state.Field.OriginLongitude).ConfigureAwait(false);
+                if (parcel is null)
+                    return new SimpleWebServer.Response(404, "application/json",
+                        System.Text.Encoding.UTF8.GetBytes("{\"error\":\"Nie znaleziono działki obejmującej aktualną pozycję GPS.\"}"), noStore);
+                var json = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    id = parcel.Id,
+                    points = parcel.Points.Select(p => new { e = p.E, n = p.N })
+                });
+                return SimpleWebServer.Response.Text(json, "application/json", noStore);
+            }
+            catch (Exception ex)
+            {
+                var json = System.Text.Json.JsonSerializer.Serialize(new { error = ex.Message });
+                return new SimpleWebServer.Response(502, "application/json",
+                    System.Text.Encoding.UTF8.GetBytes(json), noStore);
+            }
+        });
+
+        // Official GUGiK orthophoto WMTS (EPSG:3857). Same-origin proxy avoids CORS
+        // taint in CanvasKit and caches successful tiles in memory for this app session.
+        server.MapGetPrefix("/ortotile/", async key =>
+        {
+            if (!GeoportalOrthoTiles.TryParseKey(key, out var z, out var x, out var y))
+                return SimpleWebServer.Response.NotFound;
+            try
+            {
+                var bytes = await GeoportalOrthoTiles.FetchAsync(z, x, y).ConfigureAwait(false);
+                return bytes is null ? SimpleWebServer.Response.NotFound
+                    : SimpleWebServer.Response.Bytes(bytes, "image/jpeg",
+                        new[] { ("Cache-Control", "public, max-age=604800") });
+            }
+            catch
+            {
+                return new SimpleWebServer.Response(502, "text/plain", "orthophoto tile fetch failed"u8.ToArray());
+            }
         });
 
         // Satellite tile proxy (Phase MT — Draw boundary on map). Quadkey-addressed,

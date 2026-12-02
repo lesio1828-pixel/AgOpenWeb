@@ -11,7 +11,8 @@ function renderSkia(canvas, rp) {
   updateLineWidths(); // world-metre line weights × current zoom
   drawGroundTextureSk(canvas); // ground backdrop (under everything)
   drawSatelliteSk(canvas); // Bing aerial underlay while drawing a boundary on map
-  drawImagerySk(canvas); // imagery overlays the ground where present
+  drawImagerySk(canvas); // saved field imagery overlays the ground where present
+  drawGeoportalOrthoSk(canvas); // temporary GUGiK orthophoto preview, separate from saved imagery
   drawCoverageSk(canvas);
   drawCoverageEdgeSk(canvas); // crisp vector perimeter over the raster (server-fed)
   drawGridSk(canvas);
@@ -20,6 +21,7 @@ function renderSkia(canvas, rp) {
     for (let bi = 0; bi < scene.boundaries.length; bi++)
       strokeFixedPtsSk(canvas, scene.boundaries[bi], true, outOfBounds ? SKP.boundaryOut
         : (scene.boundaryInner && scene.boundaryInner[bi]) ? SKP.boundaryInner : SKP.boundary);
+    drawGeoportalParcelSk(canvas); // uncommitted parcel preview, never part of Scene/guidance
     // Headland line shows only when the headland is ON (the bottom-nav headland button).
     if (scene.headland && tick && tick.tools && tick.tools.headlandOn)
       strokeFixedPtsSk(canvas, scene.headland, true, SKP.headland);

@@ -292,6 +292,12 @@ function drawSatBoundarySk(canvas) {
     canvas.drawCircle(xy[0], xy[1], rad, SKP.flagOutline);
   }
 }
+// Geoportal parcel is a separate preview layer: cyan outline above the imagery and
+// existing field boundary, never fed into guidance until the operator confirms it.
+function drawGeoportalParcelSk(canvas) {
+  if (geoportalPreview && geoportalPreview.points && geoportalPreview.points.length >= 3)
+    strokeFixedPtsSk(canvas, geoportalPreview.points, true, SKP.geoportalPreview);
+}
 // #40: preview the AB/curve points being drawn as dots — orange A (first),
 // blue B (last), white interior — so the placed A point is visible before B is set. The
 // host holds the real point list; drawPts is the client's tap echo (preview only).

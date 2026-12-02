@@ -496,12 +496,13 @@ function drawCurveMarksSk(canvas) {
   }
 }
 // ---- boundary draw-on-map ----
-// Shows a Bing aerial underlay (satEnabled) and captures the boundary polygon by tapping
-// the imagery (s2w → field E/N). On finish the host builds the boundary AND assembles the
-// covered Bing tiles into the field-background PNG (boundary.fromMapPoints). Client-side
+// Shows the Bing aerial underlay (satEnabled) and captures the boundary polygon by tapping
+// the imagery (s2w → field E/N). On finish the host saves the boundary and captures the existing
+// aerial background separately. Client-side
 // point buffer for the live preview; no geometry in JS.
 let satBnd = false;      // drawing a boundary on the satellite underlay
 let satPts = [];         // [{e,n}] polygon vertices (preview only)
+let geoportalPreview = null; // {id, points:[{e,n}]} — fetched cadastral ring, not applied until confirmed
 function startSatBoundary() {
   satEnabled = true; satBnd = true; satPts = [];
   lnCloseAll();                           // close the boundary menu
@@ -521,6 +522,53 @@ function endSatBoundary() {
   satBnd = false; satEnabled = false; satPts = [];
   drawBar.classList.remove('show'); endMapTap(); hintEl.classList.remove('show');
 }
+
+async function fetchGeoportalParcel() {
+  if (!scene || !scene.hasField) { showToast(tr('Open a field first')); return; }
+  if (!statusBar || !Number.isFinite(statusBar.lat) || !Number.isFinite(statusBar.lon)
+      || (!statusBar.lat && !statusBar.lon)) { showToast(tr('No current GPS position.')); return; }
+  const button = document.getElementById('bm-geoportal');
+  geoportalOrthoEnabled = true;
+  button.disabled = true;
+  showToast(tr('Downloading parcel from Geoportal…'), 5000);
+  try {
+    const response = await fetch('/geoportal/parcel', { cache: 'no-store' });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || tr('Could not download the parcel.'));
+    if (!Array.isArray(data.points) || data.points.length < 3) throw new Error(tr('Geoportal returned invalid parcel geometry.'));
+    geoportalPreview = { id: data.id || '', points: data.points.map(p => ({ e: Number(p.e), n: Number(p.n) })) };
+    if (geoportalPreview.points.some(p => !Number.isFinite(p.e) || !Number.isFinite(p.n))) throw new Error(tr('The parcel coordinates are invalid.'));
+    const title = document.getElementById('geoportal-preview-title');
+    title.textContent = geoportalPreview.id ? tr('Parcel {id} — preview · GUGiK orthophoto', { id: geoportalPreview.id }) : tr('Geoportal parcel — preview · GUGiK orthophoto');
+    document.getElementById('geoportal-preview').hidden = false;
+    showToast(tr('Check the blue outline on the map. Confirm to use this boundary.'));
+  } catch (error) {
+    geoportalPreview = null;
+    document.getElementById('geoportal-preview').hidden = true;
+    geoportalOrthoEnabled = false;
+    showToast(String(error && error.message || error), 7000);
+  } finally {
+    button.disabled = false;
+  }
+}
+function cancelGeoportalPreview() {
+  geoportalPreview = null;
+  document.getElementById('geoportal-preview').hidden = true;
+  geoportalOrthoEnabled = false;
+}
+function applyGeoportalPreview() {
+  if (!geoportalPreview || geoportalPreview.points.length < 3) return;
+  if (!iHoldControl) { showToast(tr('Take control to change the field')); return; }
+  const points = geoportalPreview.points;
+  showConfirm(tr('Apply parcel boundary?'),
+    tr('This replaces the field outer boundary. Inner boundaries will remain unchanged.'),
+    () => {
+      transport.send('boundary.fromGeoportalPoints|' + points.map(p => p.e.toFixed(3) + ',' + p.n.toFixed(3)).join(';'));
+      cancelGeoportalPreview();
+    });
+}
+document.getElementById('geoportal-apply').addEventListener('pointerdown', e => { e.stopPropagation(); applyGeoportalPreview(); });
+document.getElementById('geoportal-cancel').addEventListener('pointerdown', e => { e.stopPropagation(); cancelGeoportalPreview(); });
 
 // ---- headland draw-on-map (Field Builder stage 2) — tap two boundary points -----------
 // Preview snaps each tap to the nearest boundary vertex (visual only; the host re-snaps and

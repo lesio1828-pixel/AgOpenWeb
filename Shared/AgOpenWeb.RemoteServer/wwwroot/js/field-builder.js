@@ -334,6 +334,7 @@ document.getElementById('bm-imagery').addEventListener('pointerdown', e => {
     () => transport.send('boundary.captureImagery'));
 });
 document.getElementById('bm-drawmap').addEventListener('pointerdown', e => { e.stopPropagation(); askReplaceOuter(startSatBoundary); });
+document.getElementById('bm-geoportal').addEventListener('pointerdown', e => { e.stopPropagation(); fetchGeoportalParcel(); });
 // The Import folder's pickers (From KML, From ISO-XML, Import KML Boundary) get their lists in
 // the FieldOps frame. The host lists the folder only when asked: when a picker opens, and every
 // 3 s while one stays open, so a file copied in meanwhile shows up. Nothing is listed while

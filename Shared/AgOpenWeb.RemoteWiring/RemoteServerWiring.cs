@@ -467,6 +467,20 @@ public static partial class RemoteServerWiring
                                 case "boundary.importKmlFile": // Import-KML picker. arg = KML file name.
                                     vm.RemoteImportKmlBoundary(arg);
                                     return;
+                                case "boundary.fromGeoportalPoints": // Apply the previewed GUGiK parcel; no imagery capture.
+                                {
+                                    var gpp = new System.Collections.Generic.List<(double, double)>();
+                                    foreach (var pair in arg.Split(';'))
+                                    {
+                                        var en = pair.Split(',');
+                                        if (en.Length == 2
+                                            && FiniteNumber(en[0], out var pe)
+                                            && FiniteNumber(en[1], out var pn))
+                                            gpp.Add((pe, pn));
+                                    }
+                                    vm.RemoteCreateBoundaryFromMapPoints(gpp);
+                                    return;
+                                }
                                 case "boundary.fromMapPoints": // Phase MT — Draw boundary on map.
                                 {                              // arg = "e,n;e,n;…" (field E/N from s2w).
                                     var bmp = new System.Collections.Generic.List<(double, double)>();

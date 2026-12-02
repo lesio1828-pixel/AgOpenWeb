@@ -283,6 +283,7 @@ let imageryVer = null;   // version currently loaded (cache-bust on change)
 // ---- field geo origin (lat/lon at E=0,N=0) — for the satellite-tile underlay. ----
 let originLat = 0, originLon = 0;
 let satEnabled = false;  // true while drawing a boundary on satellite imagery
+let geoportalOrthoEnabled = false; // temporary GUGiK orthophoto preview layer
 
 // ---- client-owned camera (never crosses the wire) ----
 let pxPerM = 4.0;
