@@ -9,6 +9,7 @@ permissions:
 jobs:
   apply:
     runs-on: ubuntu-24.04
+
     steps:
       - name: Checkout develop
         uses: actions/checkout@v4
@@ -16,16 +17,39 @@ jobs:
           ref: develop
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Apply patch
+      - name: Check and extract Geoportal patch
         run: |
-          test -f AgOpenWeb-Geoportal-preview-patch.zip
-          unzip -o AgOpenWeb-Geoportal-preview-patch.zip -d .
-          rm AgOpenWeb-Geoportal-preview-patch.zip
+          PATCH="AgOpenWeb-Geoportal-preview-patch(1).zip"
+
+          if [ ! -f "$PATCH" ]; then
+            echo "ERROR: Nie znaleziono pliku $PATCH"
+            echo "Pliki ZIP w repozytorium:"
+            find . -maxdepth 2 -iname "*.zip"
+            exit 1
+          fi
+
+          echo "Zawartość paczki:"
+          unzip -l "$PATCH"
+
+          echo "Rozpakowywanie poprawek..."
+          unzip -o "$PATCH" -d .
+
+          rm "$PATCH"
+
+          echo "Sprawdzanie zmian:"
+          git status --short
 
       - name: Commit changes
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add -A
+
+          if git diff --cached --quiet; then
+            echo "ERROR: Brak zmian do zapisania."
+            exit 1
+          fi
+
           git commit -m "Add Geoportal parcel and orthophoto integration"
           git push origin HEAD:develop
