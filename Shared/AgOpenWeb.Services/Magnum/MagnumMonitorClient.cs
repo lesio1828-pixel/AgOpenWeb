@@ -119,6 +119,7 @@ public sealed class MagnumMonitorClient : IMagnumMonitorService, IAsyncDisposabl
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             catch (JsonException) { }
+            catch (DecoderFallbackException) { }
 
             MarkDisconnected();
             if (!cancellationToken.IsCancellationRequested)
