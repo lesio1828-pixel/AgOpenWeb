@@ -28,6 +28,8 @@ public sealed class MagnumMonitorClient : IMagnumMonitorService, IAsyncDisposabl
     private Task? _runTask;
     private MagnumSnapshot? _current;
     private string? _acceptedSession;
+    private string? _acceptedDeviceId;
+    private string? _acceptedFirmwareVersion;
     private long _lastSequence = -1;
 
     public MagnumMonitorClient(
@@ -96,6 +98,11 @@ public sealed class MagnumMonitorClient : IMagnumMonitorService, IAsyncDisposabl
                 using var reader = new StreamReader(stream, new UTF8Encoding(false, true),
                     detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
 
+                // Each new pipe connection must begin with a valid hello handshake.
+                var hello = await ReadBoundedLineAsync(reader, cancellationToken).ConfigureAwait(false);
+                if (hello is null || !TryAcceptHandshake(hello))
+                    throw new IOException("Magnum Monitor handshake is missing or invalid.");
+
                 while (!cancellationToken.IsCancellationRequested)
                 {
                     var line = await ReadBoundedLineAsync(reader, cancellationToken).ConfigureAwait(false);
@@ -131,6 +138,43 @@ public sealed class MagnumMonitorClient : IMagnumMonitorService, IAsyncDisposabl
             if (builder.Length >= MaxLineLength)
                 throw new IOException("Magnum Monitor frame exceeds the maximum length.");
             builder.Append(one[0]);
+        }
+    }
+
+    private bool TryAcceptHandshake(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 4 });
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object
+                || !TryString(root, "type", out var type)
+                || !string.Equals(type, "hello", StringComparison.Ordinal)
+                || !TryInt(root, "protocolVersion", out var protocolVersion)
+                || protocolVersion != 1
+                || !TryString(root, "deviceId", out var deviceId)
+                || string.IsNullOrWhiteSpace(deviceId)
+                || deviceId.Length > 128
+                || !TryString(root, "firmwareVersion", out var firmwareVersion)
+                || string.IsNullOrWhiteSpace(firmwareVersion)
+                || firmwareVersion.Length > 64
+                || !TryString(root, "sessionId", out var sessionId)
+                || string.IsNullOrWhiteSpace(sessionId)
+                || sessionId.Length > 128)
+                return false;
+
+            lock (_stateLock)
+            {
+                _acceptedSession = sessionId;
+                _acceptedDeviceId = deviceId;
+                _acceptedFirmwareVersion = firmwareVersion;
+                _lastSequence = -1;
+            }
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 
@@ -193,13 +237,16 @@ public sealed class MagnumMonitorClient : IMagnumMonitorService, IAsyncDisposabl
             {
                 // A new controller session is accepted only after the previous stream
                 // has ended and MarkDisconnected has reset the session state.
-                if (_acceptedSession is null)
-                    _acceptedSession = session;
-
-                if (!string.Equals(_acceptedSession, session, StringComparison.Ordinal)
+                if (_acceptedSession is null
+                    || !string.Equals(_acceptedSession, session, StringComparison.Ordinal)
                     || sequence <= _lastSequence)
                     return false;
 
+                candidate = candidate with
+                {
+                    DeviceId = _acceptedDeviceId ?? string.Empty,
+                    FirmwareVersion = _acceptedFirmwareVersion ?? string.Empty
+                };
                 _lastSequence = sequence;
             }
 
@@ -225,6 +272,8 @@ public sealed class MagnumMonitorClient : IMagnumMonitorService, IAsyncDisposabl
                 _current = changed;
             }
             _acceptedSession = null;
+            _acceptedDeviceId = null;
+            _acceptedFirmwareVersion = null;
             _lastSequence = -1;
         }
         if (changed is not null)
