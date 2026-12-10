@@ -5,6 +5,7 @@
 using System.Text;
 using AgOpenWeb.Models.Magnum;
 using AgOpenWeb.Services.Magnum;
+using NUnit.Framework;
 
 namespace AgOpenWeb.Services.Tests.Magnum;
 
