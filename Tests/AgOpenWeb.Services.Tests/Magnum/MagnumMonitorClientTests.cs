@@ -96,4 +96,78 @@ public sealed class MagnumMonitorClientTests
             await client.StopAsync();
         }
     }
+    [Test]
+    public async Task RejectsTelemetryWhenHandshakeIsMissing()
+    {
+        const string telemetry = """{"version":1,"sessionId":"boot-no-hello","sequence":1,"engineRpm":900}""";
+        var stream = new MemoryStream(Encoding.UTF8.GetBytes(telemetry + "\\n"));
+        await using var client = new MagnumMonitorClient(
+            _ => Task.FromResult<Stream>(stream),
+            retryDelay: TimeSpan.FromHours(1));
+        var accepted = 0;
+        client.SnapshotUpdated += snapshot =>
+        {
+            if (snapshot.ConnectionState == MagnumConnectionState.Connected)
+                Interlocked.Increment(ref accepted);
+        };
+
+        await client.StartAsync();
+        await Task.Delay(100);
+        await client.StopAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Volatile.Read(ref accepted), Is.Zero);
+            Assert.That(client.CurrentSnapshot, Is.Null);
+        });
+    }
+
+    [Test]
+    public async Task RejectsHandshakeWithUnsupportedProtocolVersion()
+    {
+        const string hello = """{"type":"hello","protocolVersion":2,"deviceId":"controller","firmwareVersion":"0.1","sessionId":"boot-2"}""";
+        const string telemetry = """{"version":1,"sessionId":"boot-2","sequence":1,"engineRpm":900}""";
+        var stream = new MemoryStream(Encoding.UTF8.GetBytes(hello + "\\n" + telemetry + "\\n"));
+        await using var client = new MagnumMonitorClient(
+            _ => Task.FromResult<Stream>(stream),
+            retryDelay: TimeSpan.FromHours(1));
+        var accepted = 0;
+        client.SnapshotUpdated += snapshot =>
+        {
+            if (snapshot.ConnectionState == MagnumConnectionState.Connected)
+                Interlocked.Increment(ref accepted);
+        };
+
+        await client.StartAsync();
+        await Task.Delay(100);
+        await client.StopAsync();
+
+        Assert.That(Volatile.Read(ref accepted), Is.Zero);
+        Assert.That(client.CurrentSnapshot, Is.Null);
+    }
+
+    [Test]
+    public async Task RejectsTelemetryFromSessionDifferentThanHandshake()
+    {
+        const string hello = """{"type":"hello","protocolVersion":1,"deviceId":"controller","firmwareVersion":"0.1","sessionId":"boot-accepted"}""";
+        const string telemetry = """{"version":1,"sessionId":"boot-other","sequence":1,"engineRpm":900}""";
+        var stream = new MemoryStream(Encoding.UTF8.GetBytes(hello + "\\n" + telemetry + "\\n"));
+        await using var client = new MagnumMonitorClient(
+            _ => Task.FromResult<Stream>(stream),
+            retryDelay: TimeSpan.FromHours(1));
+        var accepted = 0;
+        client.SnapshotUpdated += snapshot =>
+        {
+            if (snapshot.ConnectionState == MagnumConnectionState.Connected)
+                Interlocked.Increment(ref accepted);
+        };
+
+        await client.StartAsync();
+        await Task.Delay(100);
+        await client.StopAsync();
+
+        Assert.That(Volatile.Read(ref accepted), Is.Zero);
+        Assert.That(client.CurrentSnapshot, Is.Null);
+    }
+
 }
