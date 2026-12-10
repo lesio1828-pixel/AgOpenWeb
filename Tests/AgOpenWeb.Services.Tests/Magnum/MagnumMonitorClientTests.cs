@@ -96,6 +96,7 @@ public sealed class MagnumMonitorClientTests
             await client.StopAsync();
         }
     }
+
     [Test]
     public async Task RejectsTelemetryWhenHandshakeIsMissing()
     {
@@ -169,5 +170,4 @@ public sealed class MagnumMonitorClientTests
         Assert.That(Volatile.Read(ref accepted), Is.Zero);
         Assert.That(client.CurrentSnapshot, Is.Null);
     }
-
 }
