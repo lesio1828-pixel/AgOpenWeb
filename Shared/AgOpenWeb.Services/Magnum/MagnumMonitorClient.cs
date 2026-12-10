@@ -23,7 +23,6 @@ public sealed class MagnumMonitorClient : IMagnumMonitorService, IAsyncDisposabl
     private const int MaxLineLength = 16 * 1024;
     private readonly Func<CancellationToken, Task<Stream>> _openStreamAsync;
     private readonly TimeSpan _retryDelay;
-    private readonly TimeSpan _staleAfter;
     private readonly object _stateLock = new();
     private CancellationTokenSource? _runCts;
     private Task? _runTask;
@@ -33,14 +32,11 @@ public sealed class MagnumMonitorClient : IMagnumMonitorService, IAsyncDisposabl
 
     public MagnumMonitorClient(
         Func<CancellationToken, Task<Stream>> openStreamAsync,
-        TimeSpan? retryDelay = null,
-        TimeSpan? staleAfter = null)
+        TimeSpan? retryDelay = null)
     {
         _openStreamAsync = openStreamAsync ?? throw new ArgumentNullException(nameof(openStreamAsync));
         _retryDelay = retryDelay ?? TimeSpan.FromSeconds(2);
-        _staleAfter = staleAfter ?? TimeSpan.FromSeconds(3);
         if (_retryDelay < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(retryDelay));
-        if (_staleAfter <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(staleAfter));
     }
 
     public MagnumSnapshot? CurrentSnapshot
@@ -141,48 +137,75 @@ public sealed class MagnumMonitorClient : IMagnumMonitorService, IAsyncDisposabl
     private bool TryParseSnapshot(string json, out MagnumSnapshot? snapshot)
     {
         snapshot = null;
-        using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 8 });
-        var root = doc.RootElement;
-        if (root.ValueKind != JsonValueKind.Object
-            || !TryInt(root, "version", out var version) || version != 1
-            || !TryString(root, "sessionId", out var session) || string.IsNullOrWhiteSpace(session)
-            || !TryLong(root, "sequence", out var sequence) || sequence < 0)
-            return false;
 
-        lock (_stateLock)
+        JsonDocument doc;
+        try
         {
-            // A new controller session is accepted only when the stream is newly opened.
-            // Session changes on an already-open stream are rejected.
-            if (_acceptedSession is null) _acceptedSession = session;
-            if (!string.Equals(_acceptedSession, session, StringComparison.Ordinal)
-                || sequence <= _lastSequence)
-                return false;
-            _lastSequence = sequence;
+            doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 8 });
+        }
+        catch (JsonException)
+        {
+            // A malformed frame is discarded; it must not advance the sequence counter
+            // or tear down an otherwise healthy serial/pipe connection.
+            return false;
         }
 
-        var measuredAt = TryDate(root, "measuredAtUtc", out var stamp) ? stamp : DateTimeOffset.UtcNow;
-        snapshot = new MagnumSnapshot
+        using (doc)
         {
-            ProtocolVersion = version,
-            SessionId = session,
-            Sequence = sequence,
-            MeasuredAtUtc = measuredAt,
-            ReceivedAtUtc = DateTimeOffset.UtcNow,
-            ConnectionState = MagnumConnectionState.Connected,
-            EngineRpm = NullableNumber(root, "engineRpm"),
-            EngineRpmStatus = Status(root, "engineRpmStatus"),
-            EngineTemperatureC = NullableNumber(root, "engineTemp"),
-            EngineTemperatureStatus = Status(root, "engineTempStatus"),
-            BatteryVoltage = NullableNumber(root, "batteryVoltage"),
-            BatteryVoltageStatus = Status(root, "batteryVoltageStatus"),
-            FuelLevelPercent = NullableNumber(root, "fuelLevel"),
-            FuelLevelStatus = Status(root, "fuelLevelStatus"),
-            OilPressureSwitchOn = NullableBoolean(root, "oilPressureSwitch"),
-            OilPressureSwitchStatus = Status(root, "oilPressureSwitchStatus"),
-            TransmissionTemperatureC = NullableNumber(root, "transmissionTemp"),
-            TransmissionTemperatureStatus = Status(root, "transmissionTempStatus")
-        };
-        return true;
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object
+                || !TryInt(root, "version", out var version) || version != 1
+                || !TryString(root, "sessionId", out var session)
+                || string.IsNullOrWhiteSpace(session)
+                || session.Length > 128
+                || !TryLong(root, "sequence", out var sequence) || sequence < 0)
+                return false;
+
+            var measuredAt = TryDate(root, "measuredAtUtc", out var stamp)
+                ? stamp
+                : DateTimeOffset.UtcNow;
+
+            // Build and validate the complete snapshot before accepting its sequence.
+            // A partially parsed packet must never consume a sequence number.
+            var candidate = new MagnumSnapshot
+            {
+                ProtocolVersion = version,
+                SessionId = session,
+                Sequence = sequence,
+                MeasuredAtUtc = measuredAt,
+                ReceivedAtUtc = DateTimeOffset.UtcNow,
+                ConnectionState = MagnumConnectionState.Connected,
+                EngineRpm = NullableNumber(root, "engineRpm"),
+                EngineRpmStatus = Status(root, "engineRpmStatus"),
+                EngineTemperatureC = NullableNumber(root, "engineTemp"),
+                EngineTemperatureStatus = Status(root, "engineTempStatus"),
+                BatteryVoltage = NullableNumber(root, "batteryVoltage"),
+                BatteryVoltageStatus = Status(root, "batteryVoltageStatus"),
+                FuelLevelPercent = NullableNumber(root, "fuelLevel"),
+                FuelLevelStatus = Status(root, "fuelLevelStatus"),
+                OilPressureSwitchOn = NullableBoolean(root, "oilPressureSwitch"),
+                OilPressureSwitchStatus = Status(root, "oilPressureSwitchStatus"),
+                TransmissionTemperatureC = NullableNumber(root, "transmissionTemp"),
+                TransmissionTemperatureStatus = Status(root, "transmissionTempStatus")
+            };
+
+            lock (_stateLock)
+            {
+                // A new controller session is accepted only after the previous stream
+                // has ended and MarkDisconnected has reset the session state.
+                if (_acceptedSession is null)
+                    _acceptedSession = session;
+
+                if (!string.Equals(_acceptedSession, session, StringComparison.Ordinal)
+                    || sequence <= _lastSequence)
+                    return false;
+
+                _lastSequence = sequence;
+            }
+
+            snapshot = candidate;
+            return true;
+        }
     }
 
     private void Publish(MagnumSnapshot snapshot)
@@ -210,10 +233,21 @@ public sealed class MagnumMonitorClient : IMagnumMonitorService, IAsyncDisposabl
         }
     }
 
-    private static bool TryInt(JsonElement e, string n, out int v) =>
-        e.TryGetProperty(n, out var p) && p.TryGetInt32(out v) ? true : (v = 0) == 1;
-    private static bool TryLong(JsonElement e, string n, out long v) =>
-        e.TryGetProperty(n, out var p) && p.TryGetInt64(out v) ? true : (v = 0) == 1;
+    private static bool TryInt(JsonElement e, string n, out int v)
+    {
+        v = 0;
+        return e.TryGetProperty(n, out var p)
+            && p.ValueKind == JsonValueKind.Number
+            && p.TryGetInt32(out v);
+    }
+
+    private static bool TryLong(JsonElement e, string n, out long v)
+    {
+        v = 0;
+        return e.TryGetProperty(n, out var p)
+            && p.ValueKind == JsonValueKind.Number
+            && p.TryGetInt64(out v);
+    }
     private static bool TryString(JsonElement e, string n, out string v)
     {
         v = string.Empty;
