@@ -26,6 +26,7 @@ using AgOpenWeb.Models.Pipeline;
 using AgOpenWeb.Models.State;
 using AgOpenWeb.Desktop.Services;
 using AgOpenWeb.Services.Threading;
+using AgOpenWeb.Services.Magnum;
 
 namespace AgOpenWeb.Desktop.DependencyInjection;
 
@@ -59,6 +60,19 @@ public static class ServiceCollectionExtensions
         // Linux /sys/class/power_supply). Reports Unavailable on machines with
         // no battery so the strip icon hides itself.
         services.AddSingleton<IBatteryService, AgOpenWeb.Desktop.Services.DesktopBatteryService>();
+
+        // Magnum Monitor is an optional, read-only Windows named-pipe telemetry source.
+        // Keep the pipe implementation in the Desktop head; shared services stay portable.
+        if (OperatingSystem.IsWindows())
+        {
+            services.AddSingleton<AgOpenWeb.Desktop.Services.MagnumMonitorPipeClientFactory>();
+            services.AddSingleton(sp =>
+                sp.GetRequiredService<AgOpenWeb.Desktop.Services.MagnumMonitorPipeClientFactory>()
+                    .CreateClient());
+            services.AddSingleton<IMagnumMonitorService>(sp =>
+                sp.GetRequiredService<MagnumMonitorClient>());
+            services.AddHostedService<AgOpenWeb.Desktop.Services.MagnumMonitorHostedService>();
+        }
 
         return services;
     }
