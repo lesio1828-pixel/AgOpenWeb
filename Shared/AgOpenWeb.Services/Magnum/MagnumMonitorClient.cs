@@ -1,0 +1,240 @@
+// AgOpenWeb
+// Copyright (C) 2024-2026 AgOpenWeb Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+using System;
+using System.IO;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using AgOpenWeb.Models.Magnum;
+using AgOpenWeb.Services.Interfaces;
+
+namespace AgOpenWeb.Services.Magnum;
+
+/// <summary>
+/// Platform-neutral JSON-lines receiver. The host supplies a stream factory;
+/// Windows can provide a NamedPipeClientStream while other platforms can omit
+/// this service. One JSON object per line is expected.
+/// </summary>
+public sealed class MagnumMonitorClient : IMagnumMonitorService, IAsyncDisposable
+{
+    private const int MaxLineLength = 16 * 1024;
+    private readonly Func<CancellationToken, Task<Stream>> _openStreamAsync;
+    private readonly TimeSpan _retryDelay;
+    private readonly TimeSpan _staleAfter;
+    private readonly object _stateLock = new();
+    private CancellationTokenSource? _runCts;
+    private Task? _runTask;
+    private MagnumSnapshot? _current;
+    private string? _acceptedSession;
+    private long _lastSequence = -1;
+
+    public MagnumMonitorClient(
+        Func<CancellationToken, Task<Stream>> openStreamAsync,
+        TimeSpan? retryDelay = null,
+        TimeSpan? staleAfter = null)
+    {
+        _openStreamAsync = openStreamAsync ?? throw new ArgumentNullException(nameof(openStreamAsync));
+        _retryDelay = retryDelay ?? TimeSpan.FromSeconds(2);
+        _staleAfter = staleAfter ?? TimeSpan.FromSeconds(3);
+        if (_retryDelay < TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(retryDelay));
+        if (_staleAfter <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(staleAfter));
+    }
+
+    public MagnumSnapshot? CurrentSnapshot
+    {
+        get { lock (_stateLock) return _current; }
+    }
+
+    public event Action<MagnumSnapshot>? SnapshotUpdated;
+    public bool IsRunning => _runTask is { IsCompleted: false };
+
+    public Task StartAsync(CancellationToken cancellationToken = default)
+    {
+        lock (_stateLock)
+        {
+            if (IsRunning) return Task.CompletedTask;
+            _runCts?.Dispose();
+            _runCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            _runTask = RunAsync(_runCts.Token);
+            return Task.CompletedTask;
+        }
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken = default)
+    {
+        Task? task;
+        lock (_stateLock)
+        {
+            _runCts?.Cancel();
+            task = _runTask;
+        }
+
+        if (task is not null)
+        {
+            try { await task.WaitAsync(cancellationToken).ConfigureAwait(false); }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await StopAsync().ConfigureAwait(false);
+        lock (_stateLock)
+        {
+            _runCts?.Dispose();
+            _runCts = null;
+            _runTask = null;
+        }
+    }
+
+    private async Task RunAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                await using var stream = await _openStreamAsync(cancellationToken).ConfigureAwait(false);
+                using var reader = new StreamReader(stream, new UTF8Encoding(false, true),
+                    detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
+
+                while (!cancellationToken.IsCancellationRequested)
+                {
+                    var line = await ReadBoundedLineAsync(reader, cancellationToken).ConfigureAwait(false);
+                    if (line is null) break;
+                    if (line.Length == 0) continue;
+                    if (TryParseSnapshot(line, out var snapshot))
+                        Publish(snapshot!);
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (JsonException) { }
+
+            MarkDisconnected();
+            if (!cancellationToken.IsCancellationRequested)
+                await Task.Delay(_retryDelay, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<string?> ReadBoundedLineAsync(StreamReader reader, CancellationToken ct)
+    {
+        var builder = new StringBuilder();
+        var one = new char[1];
+        while (true)
+        {
+            int read = await reader.ReadAsync(one.AsMemory(0, 1), ct).ConfigureAwait(false);
+            if (read == 0) return builder.Length == 0 ? null : builder.ToString();
+            if (one[0] == '\\n') return builder.ToString().TrimEnd('\\r');
+            if (builder.Length >= MaxLineLength)
+                throw new IOException("Magnum Monitor frame exceeds the maximum length.");
+            builder.Append(one[0]);
+        }
+    }
+
+    private bool TryParseSnapshot(string json, out MagnumSnapshot? snapshot)
+    {
+        snapshot = null;
+        using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = 8 });
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object
+            || !TryInt(root, "version", out var version) || version != 1
+            || !TryString(root, "sessionId", out var session) || string.IsNullOrWhiteSpace(session)
+            || !TryLong(root, "sequence", out var sequence) || sequence < 0)
+            return false;
+
+        lock (_stateLock)
+        {
+            // A new controller session is accepted only when the stream is newly opened.
+            // Session changes on an already-open stream are rejected.
+            if (_acceptedSession is null) _acceptedSession = session;
+            if (!string.Equals(_acceptedSession, session, StringComparison.Ordinal)
+                || sequence <= _lastSequence)
+                return false;
+            _lastSequence = sequence;
+        }
+
+        var measuredAt = TryDate(root, "measuredAtUtc", out var stamp) ? stamp : DateTimeOffset.UtcNow;
+        snapshot = new MagnumSnapshot
+        {
+            ProtocolVersion = version,
+            SessionId = session,
+            Sequence = sequence,
+            MeasuredAtUtc = measuredAt,
+            ReceivedAtUtc = DateTimeOffset.UtcNow,
+            ConnectionState = MagnumConnectionState.Connected,
+            EngineRpm = NullableNumber(root, "engineRpm"),
+            EngineRpmStatus = Status(root, "engineRpmStatus"),
+            EngineTemperatureC = NullableNumber(root, "engineTemp"),
+            EngineTemperatureStatus = Status(root, "engineTempStatus"),
+            BatteryVoltage = NullableNumber(root, "batteryVoltage"),
+            BatteryVoltageStatus = Status(root, "batteryVoltageStatus"),
+            FuelLevelPercent = NullableNumber(root, "fuelLevel"),
+            FuelLevelStatus = Status(root, "fuelLevelStatus"),
+            OilPressureSwitchOn = NullableBoolean(root, "oilPressureSwitch"),
+            OilPressureSwitchStatus = Status(root, "oilPressureSwitchStatus"),
+            TransmissionTemperatureC = NullableNumber(root, "transmissionTemp"),
+            TransmissionTemperatureStatus = Status(root, "transmissionTempStatus")
+        };
+        return true;
+    }
+
+    private void Publish(MagnumSnapshot snapshot)
+    {
+        lock (_stateLock) _current = snapshot;
+        try { SnapshotUpdated?.Invoke(snapshot); } catch { /* subscribers cannot stop telemetry */ }
+    }
+
+    private void MarkDisconnected()
+    {
+        MagnumSnapshot? changed = null;
+        lock (_stateLock)
+        {
+            if (_current is not null && _current.ConnectionState != MagnumConnectionState.Disconnected)
+            {
+                changed = _current with { ConnectionState = MagnumConnectionState.Disconnected };
+                _current = changed;
+            }
+            _acceptedSession = null;
+            _lastSequence = -1;
+        }
+        if (changed is not null)
+        {
+            try { SnapshotUpdated?.Invoke(changed); } catch { }
+        }
+    }
+
+    private static bool TryInt(JsonElement e, string n, out int v) =>
+        e.TryGetProperty(n, out var p) && p.TryGetInt32(out v) ? true : (v = 0) == 1;
+    private static bool TryLong(JsonElement e, string n, out long v) =>
+        e.TryGetProperty(n, out var p) && p.TryGetInt64(out v) ? true : (v = 0) == 1;
+    private static bool TryString(JsonElement e, string n, out string v)
+    {
+        v = string.Empty;
+        if (!e.TryGetProperty(n, out var p) || p.ValueKind != JsonValueKind.String) return false;
+        v = p.GetString() ?? string.Empty;
+        return true;
+    }
+    private static bool TryDate(JsonElement e, string n, out DateTimeOffset v)
+    {
+        v = default;
+        return e.TryGetProperty(n, out var p) && p.ValueKind == JsonValueKind.String
+            && p.TryGetDateTimeOffset(out v);
+    }
+    private static double? NullableNumber(JsonElement e, string n) =>
+        e.TryGetProperty(n, out var p) && p.ValueKind == JsonValueKind.Number
+            && p.TryGetDouble(out var v) && double.IsFinite(v) ? v : null;
+    private static bool? NullableBoolean(JsonElement e, string n) =>
+        e.TryGetProperty(n, out var p) && p.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? p.GetBoolean() : null;
+    private static MagnumSensorStatus Status(JsonElement e, string n) =>
+        e.TryGetProperty(n, out var p) && p.ValueKind == JsonValueKind.String
+            && Enum.TryParse<MagnumSensorStatus>(p.GetString(), true, out var status)
+            ? status : MagnumSensorStatus.Unknown;
+}
