@@ -40,7 +40,10 @@ From the repository root on a machine with the .NET 10 SDK:
 dotnet publish .\Platforms\MagnumMonitor.Service\MagnumMonitor.Service.csproj -c Release -r win-x64 --self-contained false
 ```
 
-The service is not installed automatically by publishing. After verifying the COM
+The service is not installed automatically by publishing. The named pipe uses
+`PipeOptions.CurrentUserOnly`: run the service and AgOpenWeb under the **same Windows
+user account**, otherwise the client will be denied access. Do not run this service
+as LocalSystem while AgOpenWeb runs as an interactive user. After verifying the COM
 port, firmware output and build, install it with Windows Service Control Manager
 using an administrator account. Do not install it until the ESP32 emits the protocol
 documented in `Docs/MAGNUM_MONITOR_PROTOCOL.md`.
