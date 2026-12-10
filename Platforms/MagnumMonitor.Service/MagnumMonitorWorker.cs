@@ -104,7 +104,7 @@ internal sealed class MagnumMonitorWorker : BackgroundService
             PipeDirection.Out,
             maxNumberOfServerInstances: 1,
             PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous);
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
         _logger.LogInformation("Waiting for AgOpenWeb to connect to pipe {PipeName}.", pipeName);
         await pipe.WaitForConnectionAsync(cancellationToken);
@@ -116,7 +116,20 @@ internal sealed class MagnumMonitorWorker : BackgroundService
             bufferSize: 4096,
             leaveOpen: true);
 
-        var hello = await ReadBoundedLineAsync(reader, maxLineLength, cancellationToken);
+        string? hello;
+        using (var helloTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+        {
+            helloTimeout.CancelAfter(TimeSpan.FromSeconds(5));
+            try
+            {
+                hello = await ReadBoundedLineAsync(reader, maxLineLength, helloTimeout.Token);
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                throw new IOException("Timed out waiting for the ESP32 hello frame.");
+            }
+        }
+
         if (hello is null || !IsValidHello(hello))
             throw new InvalidDataException("ESP32 did not provide a valid protocol-v1 hello frame.");
 
