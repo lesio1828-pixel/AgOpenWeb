@@ -42,6 +42,12 @@ public sealed record MagnumSnapshot
     /// <summary>ESP32 boot/session identifier; changes after a controller restart.</summary>
     public string SessionId { get; init; } = string.Empty;
 
+    /// <summary>Controller identity supplied by the IPC hello handshake.</summary>
+    public string DeviceId { get; init; } = string.Empty;
+
+    /// <summary>Controller firmware version supplied by the IPC hello handshake.</summary>
+    public string FirmwareVersion { get; init; } = string.Empty;
+
     /// <summary>Monotonically increasing packet number within <see cref="SessionId"/>.</summary>
     public long Sequence { get; init; }
 
