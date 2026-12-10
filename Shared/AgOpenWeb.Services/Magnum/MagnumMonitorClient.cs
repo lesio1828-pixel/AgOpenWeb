@@ -135,7 +135,7 @@ public sealed class MagnumMonitorClient : IMagnumMonitorService, IAsyncDisposabl
         {
             int read = await reader.ReadAsync(one.AsMemory(0, 1), ct).ConfigureAwait(false);
             if (read == 0) return builder.Length == 0 ? null : builder.ToString();
-            if (one[0] == '\\n') return builder.ToString().TrimEnd('\\r');
+            if (one[0] == '\n') return builder.ToString().TrimEnd('\r');
             if (builder.Length >= MaxLineLength)
                 throw new IOException("Magnum Monitor frame exceeds the maximum length.");
             builder.Append(one[0]);
