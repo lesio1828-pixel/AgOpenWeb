@@ -18,7 +18,7 @@ public sealed class MagnumMonitorClientTests
         const string payload = """
             {"version":1,"sessionId":"esp32-boot-1","sequence":0,"engineRpm":1420.0,"engineRpmStatus":"Ok","engineTemp":87.5,"engineTempStatus":"Ok","batteryVoltage":14.2,"batteryVoltageStatus":"Ok","fuelLevel":null,"fuelLevelStatus":"NoSignal","oilPressureSwitch":true,"oilPressureSwitchStatus":"Ok","transmissionTemp":null,"transmissionTempStatus":"NotInstalled"}
             """;
-        var stream = new MemoryStream(Encoding.UTF8.GetBytes("{not-json}\n" + payload + "\n"));
+        var stream = new MemoryStream(Encoding.UTF8.GetBytes("{"type":"hello","protocolVersion":1,"deviceId":"magnum-7230-controller","firmwareVersion":"0.1.0","sessionId":"esp32-boot-1"}\n{not-json}\n" + payload + "\n"));
         await using var client = new MagnumMonitorClient(
             _ => Task.FromResult<Stream>(stream),
             retryDelay: TimeSpan.FromSeconds(30));
@@ -38,6 +38,8 @@ public sealed class MagnumMonitorClientTests
             Assert.Multiple(() =>
             {
                 Assert.That(snapshot.SessionId, Is.EqualTo("esp32-boot-1"));
+                Assert.That(snapshot.DeviceId, Is.EqualTo("magnum-7230-controller"));
+                Assert.That(snapshot.FirmwareVersion, Is.EqualTo("0.1.0"));
                 Assert.That(snapshot.Sequence, Is.Zero);
                 Assert.That(snapshot.EngineRpm, Is.EqualTo(1420.0));
                 Assert.That(snapshot.EngineTemperatureC, Is.EqualTo(87.5));
@@ -63,7 +65,7 @@ public sealed class MagnumMonitorClientTests
         const string frame2 = """{"version":1,"sessionId":"boot-a","sequence":4}""";
         const string frame3 = """{"version":1,"sessionId":"boot-a","sequence":5}""";
         var stream = new MemoryStream(Encoding.UTF8.GetBytes(
-            string.Join("\n", frame0, frame1, frame2, frame3) + "\n"));
+            "{"type":"hello","protocolVersion":1,"deviceId":"magnum-7230-controller","firmwareVersion":"0.1.0","sessionId":"boot-a"}\n" + string.Join("\n", frame0, frame1, frame2, frame3) + "\n"));
         await using var client = new MagnumMonitorClient(
             _ => Task.FromResult<Stream>(stream),
             retryDelay: TimeSpan.FromSeconds(30));
