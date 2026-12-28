@@ -56,7 +56,6 @@ public static class AgroChemMrirwUseImporter
                     return new(records, errors);
                 }
                 found = true;
-                var headerMax = map.Values.Max();
                 for (var rowIndex = headerRow + 1; rowIndex < sheet.Rows.Count; rowIndex++)
                 {
                     var row = sheet.Rows[rowIndex];
@@ -149,6 +148,13 @@ public sealed class AgroChemMrirwUseStore
         {
             var directory = Path.GetDirectoryName(_path);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            if (File.Exists(_path) && !string.IsNullOrEmpty(directory))
+            {
+                var archiveDirectory = Path.Combine(directory, "archive");
+                Directory.CreateDirectory(archiveDirectory);
+                var archiveName = "mrirw-use-search-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture) + ".json";
+                File.Copy(_path, Path.Combine(archiveDirectory, archiveName), overwrite: false);
+            }
             var temp = _path + ".tmp";
             File.WriteAllText(temp, JsonSerializer.Serialize(next, JsonOptions), new UTF8Encoding(false));
             if (File.Exists(_path)) File.Move(temp, _path, overwrite: true);
