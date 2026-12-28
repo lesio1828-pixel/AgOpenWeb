@@ -69,10 +69,8 @@ internal sealed class BackendHost
             {
                 services.AddAgOpenWebServices();
 
-                // Shared telemetry store is consumed by the embedded /api/magnum endpoint.
-                // The optional serial reader starts with the generic host and reconnects
-                // only to the explicitly configured AGOPENWEB_MAGNUM_PORT.
-                services.AddSingleton<MagnumTelemetryStore>();
+                // The store is registered by AddAgOpenWebServices; start only the optional
+                // desktop serial reader here. It reconnects to AGOPENWEB_MAGNUM_PORT.
                 services.AddHostedService<MagnumSerialMonitorService>();
 
                 // Headless overrides (last registration wins). The Avalonia-backed
