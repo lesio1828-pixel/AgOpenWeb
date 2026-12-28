@@ -58,10 +58,10 @@ public sealed class AgroChemMrirwRegisterImporterTests
             var xml = new StringBuilder("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>");
             for (var rowIndex = 0; rowIndex < rows.Length; rowIndex++)
             {
-                xml.Append("<row r=\"").Append(rowIndex + 1).Append("\">");
+                xml.Append("<row r=\"").Append((rowIndex + 1).ToString(CultureInfo.InvariantCulture)).Append("\">");
                 for (var column = 0; column < rows[rowIndex].Length; column++)
                 {
-                    xml.Append("<c r=\"").Append(ColumnName(column + 1)).Append(rowIndex + 1)
+                    xml.Append("<c r=\"").Append(ColumnName(column + 1)).Append((rowIndex + 1).ToString(CultureInfo.InvariantCulture))
                         .Append("\" t=\"inlineStr\"><is><t>")
                         .Append(System.Security.SecurityElement.Escape(rows[rowIndex][column]))
                         .Append("</t></is></c>");
