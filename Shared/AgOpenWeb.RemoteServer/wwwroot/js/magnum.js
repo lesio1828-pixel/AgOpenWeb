@@ -56,7 +56,7 @@
       totalProduct: area * dose,
       totalWaterLitres: area * water,
       effectiveSprayWidthMetres: numeric('ag-width'),
-      areaMeasurementMethod: 'MANUAL_ENTRY',
+      areaMeasurementMethod: agAreaMeasurementMethod,
       labelVerification: 'NOT_VERIFIED'
     };
     result.textContent = 'Zapisuję zabieg…';
@@ -136,6 +136,45 @@
   }
 
   geoComponentSelect?.addEventListener('change', () => selectGeoportalComponent(Number(geoComponentSelect.value)));
+
+  // Geodesic area on a spherical Earth; WKT coordinates are longitude/latitude in EPSG:4326.
+  // For each polygon, subtract interior rings (holes) from the exterior ring.
+  function geoportalRingAreaHa(coordinates) {
+    const points = coordinates.split(',').map(pair => pair.trim().split(/\\s+/).map(Number));
+    if (points.length < 4 || points.some(p => p.length < 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) return null;
+    const radius = 6371008.8;
+    let sum = 0;
+    for (let i = 0; i < points.length - 1; i++) {
+      const lon1 = points[i][0] * Math.PI / 180, lat1 = points[i][1] * Math.PI / 180;
+      const lon2 = points[i + 1][0] * Math.PI / 180, lat2 = points[i + 1][1] * Math.PI / 180;
+      let deltaLon = lon2 - lon1;
+      if (deltaLon > Math.PI) deltaLon -= 2 * Math.PI;
+      else if (deltaLon < -Math.PI) deltaLon += 2 * Math.PI;
+      sum += deltaLon * (2 + Math.sin(lat1) + Math.sin(lat2));
+    }
+    const area = Math.abs(sum * radius * radius / 2) / 10000;
+    return Number.isFinite(area) && area > 0 ? area : null;
+  }
+
+  function geoportalGeometryAreaHa(wkt) {
+    const components = splitGeoportalPolygonComponents(wkt);
+    if (!components.length) return null;
+    let total = 0;
+    for (const component of components) {
+      const rings = [...component.wkt.matchAll(/\\(([^()]+)\\)/g)].map(match => geoportalRingAreaHa(match[1]));
+      if (!rings.length || rings.some(area => area == null)) return null;
+      total += Math.max(0, rings[0] - rings.slice(1).reduce((sum, area) => sum + area, 0));
+    }
+    return Number.isFinite(total) && total > 0 ? total : null;
+  }
+
+  const agAreaInput = document.getElementById('ag-area');
+  let agAreaWasEdited = false;
+  let agAreaMeasurementMethod = 'MANUAL_ENTRY';
+  agAreaInput?.addEventListener('input', () => {
+    agAreaWasEdited = true;
+    agAreaMeasurementMethod = 'MANUAL_ENTRY';
+  });
 
   function geoSelectedIds() {
     return [...geoResults.querySelectorAll('input[type="checkbox"]:checked')].map(x => x.value);
@@ -259,15 +298,45 @@
   }
   document.getElementById('ag-product')?.addEventListener('change', () => refreshAgroHistory());
   document.getElementById('ag-crop')?.addEventListener('change', () => refreshAgroHistory());
-  geoTransfer?.addEventListener('click', () => {
+  geoTransfer?.addEventListener('click', async () => {
     const ids = geoSelectedIds();
     if (!ids.length) return;
-    document.getElementById('ag-parcels').value = ids.join(', ');
+    const result = document.getElementById('ag-result');
     const first = geoportalFound.find(x => ids.includes(x.parcelId));
+    document.getElementById('ag-parcels').value = ids.join(', ');
     if (first && !document.getElementById('ag-field').value.trim())
       document.getElementById('ag-field').value = [first.commune, first.region].filter(Boolean).join(' — ');
+
+    let areaGeometry = null;
+    if (ids.length === 1) {
+      areaGeometry = geoportalFound.find(x => x.parcelId === ids[0])?.geometryWkt || null;
+    } else {
+      result.textContent = 'Pobieram połączoną geometrię i obliczam powierzchnię…';
+      try {
+        const response = await fetch('/api/geoportal/aggregate', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ parcelIds: ids }), cache: 'no-store'
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Błąd ULDK');
+        if (ids.join('|') !== geoSelectedIds().join('|')) throw new Error('Zaznaczenie działek zmieniło się. Powtórz przeniesienie.');
+        areaGeometry = data.geometryWkt || null;
+      } catch (error) {
+        result.textContent = 'Działki przeniesiono, ale powierzchni nie udało się pobrać: ' + error.message + '. Wpisz ją ręcznie.';
+      }
+    }
+
+    const measuredArea = areaGeometry ? geoportalGeometryAreaHa(areaGeometry) : null;
+    if (measuredArea != null && !agAreaWasEdited) {
+      agAreaInput.value = measuredArea.toFixed(2);
+      agAreaMeasurementMethod = 'GEOportal';
+      result.textContent = 'Przeniesiono ' + ids.length + ' działek. Powierzchnia z geometrii ULDK: ' + measuredArea.toFixed(2) + ' ha. Możesz ją ręcznie skorygować.';
+    } else if (agAreaWasEdited) {
+      result.textContent = 'Przeniesiono ' + ids.length + ' działek. Zachowano ręcznie wpisaną powierzchnię (' + agAreaInput.value + ' ha); nie nadpisano jej danymi Geoportalu.';
+    } else {
+      result.textContent = 'Przeniesiono ' + ids.length + ' działek, ale nie udało się wiarygodnie obliczyć powierzchni z geometrii. Wpisz powierzchnię ręcznie.';
+    }
     geoPanel.hidden = true; agroPanel.hidden = false;
-    document.getElementById('ag-result').textContent = 'Przeniesiono ' + ids.length + ' identyfikatorów działek z Geoportalu. Uzupełnij powierzchnię pola i pozostałe dane zabiegu.';
     refreshAgroHistory();
   });
   geoAggregate?.addEventListener('click', async () => {
