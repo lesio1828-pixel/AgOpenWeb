@@ -5,10 +5,12 @@
 using System;
 using System.Threading.Tasks;
 using AgOpenWeb.Desktop.DependencyInjection;
+using AgOpenWeb.Desktop.Services;
 using AgOpenWeb.Models.Configuration;
 using AgOpenWeb.Models.State;
 using AgOpenWeb.Services;
 using AgOpenWeb.Services.Interfaces;
+using AgOpenWeb.Services.Magnum;
 using AgOpenWeb.Services.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -66,6 +68,12 @@ internal sealed class BackendHost
             .ConfigureServices(services =>
             {
                 services.AddAgOpenWebServices();
+
+                // Shared telemetry store is consumed by the embedded /api/magnum endpoint.
+                // The optional serial reader starts with the generic host and reconnects
+                // only to the explicitly configured AGOPENWEB_MAGNUM_PORT.
+                services.AddSingleton<MagnumTelemetryStore>();
+                services.AddHostedService<MagnumSerialMonitorService>();
 
                 // Headless overrides (last registration wins). The Avalonia-backed
                 // dispatcher/timer and SkiaMapControl MapService from AddAgOpenWebServices
