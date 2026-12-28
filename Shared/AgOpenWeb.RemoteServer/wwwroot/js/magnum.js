@@ -224,6 +224,41 @@
       }
     });
   });
+  let agroFetchedHistoryDates = [];
+  let agroHistoryKey = '';
+  async function refreshAgroHistory(showErrors = false) {
+    const parcelIds = document.getElementById('ag-parcels').value.split(',').map(x => x.trim()).filter(Boolean);
+    const product = document.getElementById('ag-product').value.trim();
+    const crop = document.getElementById('ag-crop').value;
+    const status = document.getElementById('ag-history-status');
+    if (!parcelIds.length) {
+      agroFetchedHistoryDates = []; agroHistoryKey = '';
+      if (status) status.textContent = 'Historia działek: wybierz działki z Geoportalu, aby pobrać wcześniejsze zabiegi.';
+      return [];
+    }
+    if (!product) {
+      if (status) status.textContent = 'Historia działek: działki wybrane; wpisz preparat, aby wyszukać historię tego środka.';
+      return [];
+    }
+    const key = [parcelIds.slice().sort().join('|'), product.toLocaleLowerCase('pl'), crop].join('::');
+    if (key === agroHistoryKey) return agroFetchedHistoryDates;
+    if (status) status.textContent = 'Pobieram historię zabiegów dla wybranych działek…';
+    try {
+      const response = await fetch('/api/agrochem/treatments/history', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parcelIds, product, crop }), cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'HTTP ' + response.status);
+      agroFetchedHistoryDates = (data.dates || []).map(x => String(x).slice(0, 10));
+      agroHistoryKey = key;
+      if (status) status.textContent = 'Historia ewidencji: ' + agroFetchedHistoryDates.length + ' wcześniejszych zabiegów tym preparatem na wybranych działkach. To nie potwierdza kompletności historii.';
+      return agroFetchedHistoryDates;
+    } catch (error) {
+      if (status) status.textContent = 'Nie udało się pobrać historii: ' + error.message;
+      if (showErrors) throw error;
+      return [];
+    }
+  }
+  document.getElementById('ag-product')?.addEventListener('change', () => refreshAgroHistory());
+  document.getElementById('ag-crop')?.addEventListener('change', () => refreshAgroHistory());
   geoTransfer?.addEventListener('click', () => {
     const ids = geoSelectedIds();
     if (!ids.length) return;
@@ -233,6 +268,7 @@
       document.getElementById('ag-field').value = [first.commune, first.region].filter(Boolean).join(' — ');
     geoPanel.hidden = true; agroPanel.hidden = false;
     document.getElementById('ag-result').textContent = 'Przeniesiono ' + ids.length + ' identyfikatorów działek z Geoportalu. Uzupełnij powierzchnię pola i pozostałe dane zabiegu.';
+    refreshAgroHistory();
   });
   geoAggregate?.addEventListener('click', async () => {
     const parcelIds = geoSelectedIds();
@@ -453,17 +489,13 @@
       applicationHistoryComplete: document.getElementById('ag-history-complete').checked,
       plannedHarvestDate: null
     };
-    const parcelIds = document.getElementById('ag-parcels').value.split(',').map(x => x.trim()).filter(Boolean);
-    if (parcelIds.length) {
-      try {
-        const historyResponse = await fetch('/api/agrochem/treatments/history', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parcelIds, product: request.productName, crop: request.crop }), cache: 'no-store' });
-        if (!historyResponse.ok) throw new Error('HTTP ' + historyResponse.status);
-        const history = await historyResponse.json();
-        request.previousApplications = history.dates || [];
-      } catch (error) {
-        result.textContent = 'Nie udało się pobrać historii zabiegów z działek: ' + error.message;
-        return;
-      }
+    try {
+      const fetchedDates = await refreshAgroHistory(true);
+      const manualDates = document.getElementById('ag-previous-dates').value.split(',').map(x => x.trim()).filter(Boolean);
+      request.previousApplications = [...new Set([...fetchedDates, ...manualDates])];
+    } catch (error) {
+      result.textContent = 'Nie udało się pobrać historii zabiegów z działek: ' + error.message;
+      return;
     }
     result.textContent = 'Sprawdzam dane etykiety…';
     try {
