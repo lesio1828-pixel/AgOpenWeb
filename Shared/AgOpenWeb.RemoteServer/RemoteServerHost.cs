@@ -25,6 +25,7 @@ using AgOpenWeb.Services.Magnum;
 using AgOpenWeb.Services.AgroChem;
 using AgOpenWeb.Services.Geoportal;
 using AgOpenWeb.Models.AgroChem;
+using System.Text;
 using System.Text.Json;
 
 namespace AgOpenWeb.RemoteServer;
