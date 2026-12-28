@@ -12,6 +12,8 @@
   const magRefreshPortsButton = document.getElementById('mag-refresh-ports');
   let magSelectedPort = null;
   let magLatestTelemetry = null;
+  let magTelemetryAgeAtFetchMs = Infinity;
+  let magTelemetryFetchedAt = 0;
   let magCurrentAlarm = null;
   let magAlarmAcknowledged = false;
   const magAlarmControls = {
@@ -764,8 +766,8 @@
     const status = document.getElementById('mag-alarm-status');
     const acknowledge = document.getElementById('mag-alarm-ack');
     if (!status || !acknowledge) return;
-    const received = magLatestTelemetry?.receivedAtUtc ? Date.parse(magLatestTelemetry.receivedAtUtc) : NaN;
-    const fresh = Number.isFinite(received) && Date.now() - received <= 3000;
+    const fresh = !!magLatestTelemetry && Number.isFinite(magTelemetryAgeAtFetchMs)
+      && magTelemetryAgeAtFetchMs + (performance.now() - magTelemetryFetchedAt) <= 3000;
     if (!fresh) {
       status.textContent = 'Brak świeżych danych — alarmy wstrzymane';
       status.className = '';
@@ -839,6 +841,11 @@
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const data = await response.json(), t = data.latest;
       magLatestTelemetry = t;
+      const sampleTime = t?.receivedAtUtc ? Date.parse(t.receivedAtUtc) : NaN;
+      const hostTime = data.serverNowUtc ? Date.parse(data.serverNowUtc) : Date.now();
+      magTelemetryAgeAtFetchMs = Number.isFinite(sampleTime) && Number.isFinite(hostTime)
+        ? Math.max(0, hostTime - sampleTime) : Infinity;
+      magTelemetryFetchedAt = performance.now();
       const link = document.getElementById('mag-link');
       link.textContent = data.connected ? 'Adapter USB połączony'
         : data.serialConnected ? 'POŁĄCZONO — BRAK ŚWIEŻYCH DANYCH'
