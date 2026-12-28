@@ -252,6 +252,7 @@
       effectiveSprayWidthMetres: numeric('ag-width'),
       areaMeasurementMethod: agAreaMeasurementMethod,
       applicationHistoryComplete: document.getElementById('ag-history-complete').checked,
+      additionalPreviousApplications: value('ag-previous-dates').split(',').map(x => x.trim()).filter(Boolean),
       labelVerification: 'NOT_VERIFIED',
       ...(spraySession?.finalized ? {
         coverageAreaSqM: Number(spraySession.areaSqM.toFixed(2)),
