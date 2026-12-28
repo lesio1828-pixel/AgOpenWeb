@@ -1,4 +1,7 @@
 using System.Globalization;
+using System.IO;
+using System.Text.Json;
+using AgOpenWeb.Services;
 using System.Text;
 using AgOpenWeb.Models.AgroChem;
 
@@ -141,17 +144,53 @@ public static class AgroChemLabelCsvImporter
     }
 }
 
-/// <summary>Thread-safe in-memory catalogue; imports replace it only when every row is valid.</summary>
+/// <summary>Thread-safe, atomically persisted label catalogue.</summary>
 public sealed class AgroChemLabelCatalog
 {
     private readonly object _gate = new();
+    private readonly string _filePath;
     private AgroChemLabelUse[] _records = [];
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        WriteIndented = true
+    };
+
+    public AgroChemLabelCatalog() : this(Path.Combine(AppDataRoot.Documents, "AgroChem", "label-catalog.json")) { }
+
+    public AgroChemLabelCatalog(string filePath)
+    {
+        _filePath = filePath ?? throw new ArgumentNullException(nameof(filePath));
+        if (!File.Exists(_filePath)) return;
+        try
+        {
+            var loaded = JsonSerializer.Deserialize<AgroChemLabelUse[]>(File.ReadAllText(_filePath), JsonOptions);
+            if (loaded is not null) _records = loaded;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
+        {
+            // Keep the catalogue empty rather than silently accepting a damaged file.
+        }
+    }
+
     public int Count { get { lock (_gate) return _records.Length; } }
     public IReadOnlyList<AgroChemLabelUse> GetAll() { lock (_gate) return _records.ToArray(); }
+
     public void Replace(IReadOnlyList<AgroChemLabelUse> records)
     {
         ArgumentNullException.ThrowIfNull(records);
-        lock (_gate) _records = records.ToArray();
+        var next = records.ToArray();
+        lock (_gate)
+        {
+            var directory = Path.GetDirectoryName(_filePath);
+            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            var tempPath = _filePath + ".tmp";
+            File.WriteAllText(tempPath, JsonSerializer.Serialize(next, JsonOptions), new UTF8Encoding(false));
+            if (File.Exists(_filePath)) File.Move(tempPath, _filePath, overwrite: true);
+            else File.Move(tempPath, _filePath);
+            _records = next;
+        }
     }
 }
 
