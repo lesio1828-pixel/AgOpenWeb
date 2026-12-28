@@ -85,7 +85,7 @@
   geoResults?.addEventListener('change', updateGeoActions);
   document.getElementById('geoportal-search')?.addEventListener('click', async () => {
     const raw = document.getElementById('geoportal-query').value;
-    const parcelIds = raw.split(/[\\n,;]+/).map(x => x.trim()).filter(Boolean);
+    const parcelIds = raw.split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
     if (!parcelIds.length) { geoStatus.textContent = 'Wpisz identyfikator działki lub obręb i numer.'; return; }
     if (parcelIds.length > 10) { geoStatus.textContent = 'Jednorazowo można wyszukać maksymalnie 10 pozycji.'; return; }
     geoStatus.textContent = 'Łączę się z ULDK GUGiK…';
