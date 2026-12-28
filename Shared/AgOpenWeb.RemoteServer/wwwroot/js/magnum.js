@@ -68,6 +68,16 @@
     }
   }
 
+  async function refreshAgroProducts() {
+    try {
+      const response = await fetch('/api/agrochem/products', { cache: 'no-store' });
+      const names = await response.json();
+      const list = document.getElementById('ag-product-options');
+      list.replaceChildren(...names.map(name => { const option = document.createElement('option'); option.value = name; return option; }));
+    } catch { /* product entry remains available without suggestions */ }
+  }
+  document.getElementById('ag-product')?.addEventListener('focus', refreshAgroProducts);
+  document.getElementById('ag-product')?.addEventListener('input', refreshAgroProducts);
   async function refreshAgroCatalog() {
     try {
       const response = await fetch('/api/agrochem/catalog', { cache: 'no-store' });
