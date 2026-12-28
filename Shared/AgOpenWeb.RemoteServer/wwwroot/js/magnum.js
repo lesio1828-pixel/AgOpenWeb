@@ -11,6 +11,14 @@
   const magConnectButton = document.getElementById('mag-connect');
   const magRefreshPortsButton = document.getElementById('mag-refresh-ports');
   let magSelectedPort = null;
+  let magLatestTelemetry = null;
+  let magCurrentAlarm = null;
+  let magAlarmAcknowledged = false;
+  const magAlarmControls = {
+    engine: { enabled: 'mag-alarm-engine-enabled', limit: 'mag-alarm-engine-limit', key: 'engine' },
+    voltage: { enabled: 'mag-alarm-voltage-enabled', limit: 'mag-alarm-voltage-limit', key: 'voltage' },
+    fuel: { enabled: 'mag-alarm-fuel-enabled', limit: 'mag-alarm-fuel-limit', key: 'fuel' }
+  };
   if (!panel || !open || !close) return;
   const appliedDate = document.getElementById('ag-applied-date');
   if (appliedDate && !appliedDate.value) {
@@ -728,11 +736,109 @@
   magRefreshPortsButton?.addEventListener('click', refreshMagnumPorts);
   magPortSelect?.addEventListener('change', refreshMagnumPorts);
 
+  function loadMagnumAlarmSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem('agopenweb.magnum.alarms') || '{}');
+      for (const item of Object.values(magAlarmControls)) {
+        const enabled = document.getElementById(item.enabled);
+        const limit = document.getElementById(item.limit);
+        if (typeof saved[item.key]?.enabled === 'boolean') enabled.checked = saved[item.key].enabled;
+        if (Number.isFinite(Number(saved[item.key]?.limit))) limit.value = saved[item.key].limit;
+      }
+    } catch { /* use safe defaults when browser storage is unavailable */ }
+  }
+
+  function saveMagnumAlarmSettings() {
+    const saved = {};
+    for (const item of Object.values(magAlarmControls)) {
+      saved[item.key] = {
+        enabled: document.getElementById(item.enabled).checked,
+        limit: Number(document.getElementById(item.limit).value)
+      };
+    }
+    try { localStorage.setItem('agopenweb.magnum.alarms', JSON.stringify(saved)); } catch { /* optional preference */ }
+    evaluateMagnumAlarms();
+  }
+
+  function evaluateMagnumAlarms() {
+    const status = document.getElementById('mag-alarm-status');
+    const acknowledge = document.getElementById('mag-alarm-ack');
+    if (!status || !acknowledge) return;
+    const received = magLatestTelemetry?.receivedAtUtc ? Date.parse(magLatestTelemetry.receivedAtUtc) : NaN;
+    const fresh = Number.isFinite(received) && Date.now() - received <= 3000;
+    if (!fresh) {
+      status.textContent = 'Brak świeżych danych — alarmy wstrzymane';
+      status.className = '';
+      acknowledge.disabled = true;
+      return;
+    }
+
+    const t = magLatestTelemetry;
+    let next = null;
+    const engine = magAlarmControls.engine;
+    const voltage = magAlarmControls.voltage;
+    const fuel = magAlarmControls.fuel;
+    if (document.getElementById(engine.enabled).checked && Number.isFinite(t.engineTemperatureC)
+      && t.engineTemperatureC > Number(document.getElementById(engine.limit).value))
+      next = 'WYSOKA TEMPERATURA SILNIKA';
+    if (!next && document.getElementById(voltage.enabled).checked && Number.isFinite(t.batteryVoltage)
+      && t.batteryVoltage < Number(document.getElementById(voltage.limit).value))
+      next = 'NISKIE NAPIĘCIE INSTALACJI';
+    if (!next && document.getElementById(fuel.enabled).checked && Number.isFinite(t.fuelLevelPercent)
+      && t.fuelLevelPercent < Number(document.getElementById(fuel.limit).value))
+      next = 'NISKI POZIOM PALIWA';
+
+    if (!next) {
+      magCurrentAlarm = null;
+      magAlarmAcknowledged = false;
+      status.textContent = 'Brak aktywnego alarmu';
+      status.className = '';
+      acknowledge.disabled = true;
+      return;
+    }
+    if (magCurrentAlarm !== next) {
+      magCurrentAlarm = next;
+      magAlarmAcknowledged = false;
+    }
+    status.textContent = (magAlarmAcknowledged ? 'Potwierdzono: ' : 'ALARM: ') + magCurrentAlarm;
+    status.className = magAlarmAcknowledged ? 'alarm-acknowledged' : 'alarm-active';
+    acknowledge.disabled = magAlarmAcknowledged;
+  }
+
+  for (const item of Object.values(magAlarmControls)) {
+    document.getElementById(item.enabled)?.addEventListener('change', saveMagnumAlarmSettings);
+    document.getElementById(item.limit)?.addEventListener('change', saveMagnumAlarmSettings);
+  }
+  document.getElementById('mag-alarm-ack')?.addEventListener('click', () => {
+    if (!magCurrentAlarm) return;
+    magAlarmAcknowledged = true;
+    evaluateMagnumAlarms();
+  });
+  document.getElementById('mag-export')?.addEventListener('click', async () => {
+    const button = document.getElementById('mag-export');
+    button.disabled = true;
+    try {
+      const response = await fetch('/api/magnum/export', { cache: 'no-store' });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const csv = await response.blob();
+      const url = URL.createObjectURL(csv);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'MagnumMonitorTelemetry.csv';
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      document.getElementById('mag-updated').textContent = 'Eksport CSV nieudany: ' + error.message;
+    } finally { button.disabled = false; }
+  });
+  loadMagnumAlarmSettings();
+
   async function refresh() {
     try {
       const response = await fetch('/api/magnum', { cache: 'no-store' });
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const data = await response.json(), t = data.latest;
+      magLatestTelemetry = t;
       const link = document.getElementById('mag-link');
       link.textContent = data.connected ? 'Adapter USB połączony'
         : (magSelectedPort ? 'Łączenie / oczekiwanie na dane z portu ' + magSelectedPort
@@ -745,8 +851,11 @@
       put('mag-oil', t?.oilPressureSwitchOn == null ? null : (t.oilPressureSwitchOn ? 'WŁ.' : 'WYŁ.'));
       put('mag-oil-state', t?.oilPressureSwitchOn == null ? 'brak sygnału' : 'stan przełącznika');
       put('mag-trans', t?.transmissionTemperatureC, 1);
+      put('mag-hours', Number.isFinite(data.engineHours) ? data.engineHours.toFixed(2).replace('.', ',') : '0,00');
       document.getElementById('mag-updated').textContent = t?.receivedAtUtc ? 'Ostatni odczyt: ' + new Date(t.receivedAtUtc).toLocaleTimeString() : 'Oczekiwanie na pierwszy odczyt…';
+      if (data.persistenceError) document.getElementById('mag-updated').textContent += ' · Błąd zapisu historii: ' + data.persistenceError;
       draw(data.history);
+      evaluateMagnumAlarms();
     } catch (error) {
       const link = document.getElementById('mag-link');
       link.textContent = 'Nie można pobrać danych: ' + error.message;
@@ -872,4 +981,5 @@
   refresh();
   setInterval(refresh, 1000);
   setInterval(refreshMagnumPorts, 5000);
+  setInterval(evaluateMagnumAlarms, 1000);
 })();
