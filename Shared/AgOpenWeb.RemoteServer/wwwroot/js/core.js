@@ -320,6 +320,7 @@ function applyGeoportalCenter(lat, lon) {
     - 93.5 * Math.cos(3 * lat0Rad) + 0.118 * Math.cos(5 * lat0Rad);
   camE = (lon - originLon) * metersPerDegLon;
   camN = (lat - originLat) * metersPerDegLat;
+  pxPerM = 0.2; // locality overview scale, approximately a village-level zoom
   cameraMode = 2; // temporary free view; do not overwrite the saved follow mode
   mapRotation = 0;
   _cosRR = 1; _sinRR = 0;
@@ -331,6 +332,7 @@ window.geoportalCenterAt = function (latitude, longitude) {
     _geoportalPendingCenter = { latitude, longitude };
     originLat = latitude; originLon = longitude;
     camE = 0; camN = 0;
+    pxPerM = 0.2;
     cameraMode = 2; mapRotation = 0;
     _cosRR = 1; _sinRR = 0;
     return true;
