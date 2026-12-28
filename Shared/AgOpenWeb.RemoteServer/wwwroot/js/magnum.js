@@ -116,6 +116,46 @@
       updateGeoActions();
     } catch (error) { geoStatus.textContent = 'Błąd ULDK: ' + error.message; }
   });
+  document.getElementById('geoportal-pick-map')?.addEventListener('click', e => {
+    e.stopPropagation();
+    geoStatus.textContent = 'Dotknij mapy wewnątrz działki, którą chcesz dodać.';
+    startMapTap({
+      hint: 'Wskaż działkę na mapie',
+      onTap: async (east, north) => {
+        endMapTap();
+        try {
+          const longitude = enToLon(east), latitude = enToLat(north);
+          const response = await fetch('/api/geoportal/identify', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ longitude, latitude })
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'Nie znaleziono działki');
+          const items = (data.results || []).filter(x => x.found && x.parcelId);
+          if (!items.length) throw new Error('ULDK nie zwrócił identyfikatora działki.');
+          let added = 0;
+          for (const item of items) {
+            if (geoportalFound.some(x => x.parcelId === item.parcelId)) continue;
+            geoportalFound.push(item);
+            const row = document.createElement('label');
+            row.className = 'geo-result-row';
+            const check = document.createElement('input'); check.type = 'checkbox'; check.value = item.parcelId; check.checked = true;
+            row.append(check);
+            const text = document.createElement('span');
+            text.append(document.createTextNode(item.parcelId + ' — ' + [item.commune, item.region, item.parcelNumber].filter(Boolean).join(', ')));
+            const detail = document.createElement('small'); detail.textContent = [item.county, item.voivodeship].filter(Boolean).join(', ');
+            text.append(detail); row.append(text); geoResults.append(row); added++;
+          }
+          geoStatus.textContent = added
+            ? 'Dodano ' + added + ' działek wskazanych na mapie. Możesz wskazać kolejne.'
+            : 'Ta działka jest już na liście.';
+          updateGeoActions();
+        } catch (error) {
+          geoStatus.textContent = 'Błąd identyfikacji działki: ' + error.message;
+        }
+      }
+    });
+  });
   geoTransfer?.addEventListener('click', () => {
     const ids = geoSelectedIds();
     if (!ids.length) return;
