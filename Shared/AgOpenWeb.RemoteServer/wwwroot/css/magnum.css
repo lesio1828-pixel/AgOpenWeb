@@ -32,7 +32,7 @@
 .mag-alerts .alarm-active{color:#ff806d;font-weight:700}
 .mag-alerts .alarm-acknowledged{color:#e4c66b}
 
-.mag-history strong{font-size:13px}.mag-history canvas{display:block;width:100%;height:100px;margin-top:5px}
+.mag-history-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.mag-history strong{font-size:13px}.mag-history select{max-width:65%;min-height:32px;padding:4px 6px;border:1px solid #596674;border-radius:6px;background:#17202a;color:#fff;font:12px system-ui}.mag-history canvas{display:block;width:100%;height:100px;margin-top:5px}.mag-history>small{display:block;color:#b8c2cc;font-size:11px;margin-top:4px}
 @media(min-width:700px){.mag-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 .module-list{display:grid;gap:8px}
