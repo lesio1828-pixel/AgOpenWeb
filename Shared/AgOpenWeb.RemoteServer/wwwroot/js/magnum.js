@@ -700,6 +700,7 @@
       if (points.length < 2) continue;
       let min = Math.min(...points.map(point => point.value));
       let max = Math.max(...points.map(point => point.value));
+      const rangeMin = min, rangeMax = max;
       if (min === max) { min -= 1; max += 1; }
       const margin = (max - min) * 0.08;
       min -= margin; max += margin;
@@ -716,7 +717,7 @@
       ctx.fillStyle = definition.color;
       ctx.fillRect(legendX, 5, 12, 3);
       ctx.font = '11px system-ui';
-      ctx.fillText(definition.label, legendX + 17, 11);
+      ctx.fillText(definition.label + ' ' + rangeMin.toFixed(1) + '–' + rangeMax.toFixed(1), legendX + 17, 11);
       plotted++;
     }
     const status = document.getElementById('mag-chart-status');
@@ -793,7 +794,11 @@
         const enabled = document.getElementById(item.enabled);
         const limit = document.getElementById(item.limit);
         if (typeof saved[item.key]?.enabled === 'boolean') enabled.checked = saved[item.key].enabled;
-        if (Number.isFinite(Number(saved[item.key]?.limit))) limit.value = saved[item.key].limit;
+        const savedLimit = Number(saved[item.key]?.limit);
+        if (Number.isFinite(savedLimit)) {
+          const min = Number(limit.min), max = Number(limit.max);
+          limit.value = String(Math.min(max, Math.max(min, savedLimit)));
+        }
       }
     } catch { /* use safe defaults when browser storage is unavailable */ }
   }
@@ -801,9 +806,14 @@
   function saveMagnumAlarmSettings() {
     const saved = {};
     for (const item of Object.values(magAlarmControls)) {
+      const input = document.getElementById(item.limit);
+      const min = Number(input.min), max = Number(input.max);
+      const entered = Number(input.value);
+      const limit = Math.min(max, Math.max(min, Number.isFinite(entered) ? entered : Number(input.defaultValue)));
+      input.value = String(limit);
       saved[item.key] = {
         enabled: document.getElementById(item.enabled).checked,
-        limit: Number(document.getElementById(item.limit).value)
+        limit
       };
     }
     try { localStorage.setItem('agopenweb.magnum.alarms', JSON.stringify(saved)); } catch { /* optional preference */ }
