@@ -586,6 +586,9 @@ public sealed class RemoteServerHost
             {
                 using var document = JsonDocument.Parse(req.Body);
                 var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object)
+                    return Task.FromResult(new SimpleWebServer.Response(400, "application/json",
+                        System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = "Oczekiwano obiektu JSON." })), noStore));
                 var portName = root.TryGetProperty("portName", out var portElement) &&
                     portElement.ValueKind == JsonValueKind.String ? portElement.GetString() : null;
                 if (string.IsNullOrWhiteSpace(portName))
@@ -598,10 +601,10 @@ public sealed class RemoteServerHost
                 return Task.FromResult(SimpleWebServer.Response.Text(
                     JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
             }
-            catch (JsonException)
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException)
             {
                 return Task.FromResult(new SimpleWebServer.Response(400, "application/json",
-                    System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = "Nieprawidłowy JSON." })), noStore));
+                    System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = "Nieprawidłowy JSON: " + ex.Message })), noStore));
             }
         });
         server.MapPost("/api/magnum/disconnect", 1024, req =>
