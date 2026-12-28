@@ -1127,10 +1127,30 @@
     button.disabled = true;
     status.textContent = 'Pobieram trzy pakiety z oficjalnych stron MRiRW: zastosowania, rejestr środków i archiwum etykiet. To może potrwać kilka minut…';
     try {
-      const response = await fetch('/api/agrochem/sync-mrirw-use', {
+      const syncPromise = fetch('/api/agrochem/sync-mrirw-use', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
-      });
-      const data = await response.json();
+      }).then(async response => ({ response, data: await response.json() }));
+      let outcome = null;
+      while (!outcome) {
+        outcome = await Promise.race([
+          syncPromise,
+          new Promise(resolve => window.setTimeout(() => resolve(null), 1000))
+        ]);
+        if (outcome) break;
+        try {
+          const progressResponse = await fetch('/api/agrochem/sync-mrirw-use/status', { cache: 'no-store' });
+          const progress = await progressResponse.json();
+          const received = Number(progress.bytesReceived || 0);
+          const total = Number(progress.totalBytes || 0);
+          const size = total > 0
+            ? ' · ' + Math.round(received / 1024) + ' / ' + Math.round(total / 1024) + ' KB (' +
+              Math.round(received * 100 / total) + '%)'
+            : (received > 0 ? ' · ' + Math.round(received / 1024) + ' KB' : '');
+          status.textContent = (progress.stage || 'Aktualizacja MRiRW…') + size;
+          if (progress.error) status.textContent += '\\n' + progress.error;
+        } catch { /* the main sync request remains authoritative */ }
+      }
+      const { response, data } = outcome;
       if (!response.ok || !data.imported) throw new Error(data.error || 'Aktualizacja MRiRW nie powiodła się.');
       status.textContent = 'Aktualizacja zakończona: ' + data.count + ' rekordów zastosowań · ' +
         data.registerProductCount + ' nazw środków z rejestru · PDF z tekstem: ' + data.labelTextCount +
