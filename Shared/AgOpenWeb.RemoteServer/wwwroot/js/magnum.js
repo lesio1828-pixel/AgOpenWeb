@@ -199,11 +199,11 @@
     }
     // A POLYGON may contain an outer ring followed by interior rings (holes).
     // Preserve those holes as inner boundaries instead of silently discarding them.
-    const matches = [...geoportalAggregateWkt.matchAll(/\\(([^()]+)\\)/g)];
+    const matches = [...geoportalAggregateWkt.matchAll(/\(([^()]+)\)/g)];
     const rings = matches.map(match => {
       const points = [];
       for (const pair of match[1].split(',')) {
-        const xy = pair.trim().split(/\\s+/).map(Number);
+        const xy = pair.trim().split(/\s+/).map(Number);
         if (xy.length < 2 || !Number.isFinite(xy[0]) || !Number.isFinite(xy[1])
             || Math.abs(xy[0]) > 180 || Math.abs(xy[1]) > 90) return null;
         const east = lonToE(xy[0]), north = latToN(xy[1]);
