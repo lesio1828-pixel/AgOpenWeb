@@ -1128,7 +1128,9 @@
           item.activeSubstance ? 'substancja: ' + item.activeSubstance : '',
           item.doseText ? 'dawka z eksportu: ' + item.doseText : '',
           item.timingText ? 'termin: ' + item.timingText : '',
-          item.useEndDate ? 'stosowanie do: ' + item.useEndDate : ''].filter(Boolean).join(' · '));
+          item.useEndDate ? 'stosowanie do: ' + item.useEndDate : '',
+          item.authorizationExpiry ? 'zezwolenie do: ' + item.authorizationExpiry : '',
+          item.tankMixText ? 'mieszanina: ' + item.tankMixText : ''].filter(Boolean).join(' · '));
       }
       lines.push(data.note || '');
       status.textContent = lines.join('\n');
