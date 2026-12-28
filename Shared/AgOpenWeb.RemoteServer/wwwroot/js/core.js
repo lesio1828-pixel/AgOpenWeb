@@ -396,6 +396,7 @@ const transport = RemoteTransport.create({
   },
   onTick(t) {
     tick = t;
+    window.dispatchEvent(new CustomEvent('agopenweb:tick', { detail: t }));
     reverseBadge.classList.toggle('show', !!(t.op && t.op.reverse)); // #125
     if (t.pose) {
       lastTick = {
@@ -474,7 +475,7 @@ const transport = RemoteTransport.create({
     cov.pending.push({ cells: msg.runs, stride: 4, t: performance.now() });
   },
   onCoverageEdge(polylines) { coverageEdges = polylines; }, // crisp worked-area perimeter (~2 Hz)
-  onStatusBar(s) { statusBar = s; syncUnits(); if (typeof applySimBarVisible === 'function') applySimBarVisible(); syncUnsavedCov(); syncDualHeadingWarning(s); syncGpsLost(s); },
+  onStatusBar(s) { statusBar = s; window.dispatchEvent(new CustomEvent('agopenweb:status', { detail: s })); syncUnits(); if (typeof applySimBarVisible === 'function') applySimBarVisible(); syncUnsavedCov(); syncDualHeadingWarning(s); syncGpsLost(s); },
   onConfig(c) { config = c; configDirty = true; applyTheme(c && c.display && c.display.isDayMode); applyUiScale(c && c.display && c.display.uiScale); },
   onProfiles(p) { profiles = p; profilesDirty = true; },
   onNtripProfiles(p) { ntripProfiles = p; ntripDirty = true; },
