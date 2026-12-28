@@ -671,7 +671,7 @@ public sealed class RemoteServerHost
                 if (bytes.Length == 0 || bytes.Length > 5 * 1024 * 1024)
                     throw new ArgumentException("Plik XLSX musi mieć od 1 bajta do 5 MB.");
                 using var input = new MemoryStream(bytes, writable: false);
-                var imported = AgroChemMrirwUseImporter.ImportXlsx(input, DateOnly.FromDateTime(DateTime.UtcNow));
+                var imported = AgroChemMrirwUseImporter.ImportXlsx(input, DateOnly.FromDateTime(DateTime.Now));
                 if (imported.Records.Count == 0 || imported.Errors.Count > 0)
                 {
                     var rejected = new { imported = false, count = imported.Records.Count, errors = imported.Errors,
