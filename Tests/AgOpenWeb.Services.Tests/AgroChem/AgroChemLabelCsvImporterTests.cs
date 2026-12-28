@@ -108,4 +108,26 @@ public sealed class AgroChemLabelCsvImporterTests
         }
     }
 
+    [Test]
+    public void TreatmentStore_FindsPreviousApplicationsByParcelProductAndCrop()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "AgroChemTreatmentTests", Guid.NewGuid().ToString("N"));
+        var file = Path.Combine(directory, "treatments.json");
+        try
+        {
+            var record = new AgroChemTreatmentRecord(new DateTimeOffset(2026, 5, 10, 8, 0, 0, TimeSpan.Zero),
+                "Pole północne", ["280412_5.0001.12"], "Kukurydza", "Preparat X", "Chwasty", 15,
+                2m, 1m, "l/ha", 300m, 2m, 600m, 24m, "MANUAL_ENTRY");
+            var store = new AgroChemTreatmentStore(file);
+            store.Add(record);
+            var dates = store.GetPreviousApplicationDates(["280412_5.0001.12"], "Preparat X", "Kukurydza");
+            Assert.That(dates, Is.EqualTo(new[] { new DateOnly(2026, 5, 10) }));
+            Assert.That(store.GetPreviousApplicationDates(["999999_1.0001.1"], "Preparat X", "Kukurydza"), Is.Empty);
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
 }
