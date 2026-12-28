@@ -160,10 +160,10 @@ public sealed class AgroChemMrirwAutoSyncService
         var hint = Normalize(nameHint);
         var normalizedExtension = Normalize(extension);
         foreach (Match anchor in Regex.Matches(html, "<a\\b(?<attrs>[^>]*)>(?<body>.*?)</a>",
-            RegexOptions.IgnoreCase | RegexOptions.Singleline))
+            RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant))
         {
             var attrs = anchor.Groups["attrs"].Value;
-            var href = Regex.Match(attrs, "\\bhref\\s*=\\s*[\"'](?<url>[^\"']+)[\"']", RegexOptions.IgnoreCase);
+            var href = Regex.Match(attrs, "\\bhref\\s*=\\s*[\"'](?<url>[^\"']+)[\"']", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             if (!href.Success) continue;
             var body = WebUtility.HtmlDecode(Regex.Replace(anchor.Groups["body"].Value, "<.*?>", " "))
                 .Replace('\u00a0', ' ');
