@@ -33,6 +33,7 @@ public sealed class RemoteServerHost
     private static readonly HttpClient GeoportalHttp = new() { Timeout = TimeSpan.FromSeconds(20) };
     private SimpleWebServer? _server;
     private readonly AgroChemMrirwUseStore _mrirwUseStore = new();
+    private readonly AgroChemLabelArchiveService _labelArchive = new();
     private WebSocketHub? _ws;
     private MapBroadcaster? _broadcaster;
 
@@ -688,6 +689,68 @@ public sealed class RemoteServerHost
             {
                 var error = new { imported = false, count = 0, errors = new[] { ex.Message } };
                 return Task.FromResult(new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore));
+            }
+        });
+        server.MapGet("/api/agrochem/labels/status", () =>
+            SimpleWebServer.Response.Text(JsonSerializer.Serialize(new
+            {
+                pdfCount = _labelArchive.PdfCount,
+                searchableCount = _labelArchive.SearchableCount,
+                note = "Indeks pełnotekstowy służy do odnajdywania oryginalnych etykiet. Nie zatwierdza dawek ani zgodności zabiegu."
+            }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
+        server.MapPost("/api/agrochem/labels/import-zip", 150 * 1024 * 1024, req =>
+        {
+            try
+            {
+                using var input = new MemoryStream(req.Body, writable: false);
+                var result = _labelArchive.Import(input);
+                return Task.FromResult(SimpleWebServer.Response.Text(JsonSerializer.Serialize(new
+                {
+                    imported = true, result.PdfCount, result.TextCount, result.EmptyCount,
+                    result.ErrorCount, result.TextCharacters, result.Errors,
+                    note = "PDF-y zapisano i zindeksowano do wyszukiwania. Tekst nie jest automatycznie interpretowany jako reguły etykiety."
+                }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException)
+            {
+                var error = new { imported = false, error = ex.Message };
+                return Task.FromResult(new SimpleWebServer.Response(400, "application/json",
+                    System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore));
+            }
+        });
+        server.MapPost("/api/agrochem/labels/search", 8 * 1024, req =>
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(req.Body);
+                var root = document.RootElement;
+                var query = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("query", out var q)
+                    && q.ValueKind == JsonValueKind.String ? q.GetString() : "";
+                var matches = _labelArchive.Search(query, 30);
+                return Task.FromResult(SimpleWebServer.Response.Text(JsonSerializer.Serialize(new
+                {
+                    count = matches.Count, matches,
+                    note = "Otwórz oryginalny PDF i sprawdź pełną, aktualną etykietę. Wynik wyszukiwania nie jest potwierdzeniem dopuszczalności zabiegu."
+                }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
+            }
+            catch (JsonException)
+            {
+                var error = new { error = "Nieprawidłowe dane wyszukiwania etykiet." };
+                return Task.FromResult(new SimpleWebServer.Response(400, "application/json",
+                    System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore));
+            }
+        });
+        server.MapGetPrefix("/api/agrochem/labels/pdf/", id =>
+        {
+            if (!_labelArchive.TryGetPdfPath(id, out var path))
+                return SimpleWebServer.Response.NotFound;
+            try
+            {
+                return SimpleWebServer.Response.Bytes(File.ReadAllBytes(path), "application/pdf", noStore);
+            }
+            catch (IOException)
+            {
+                return SimpleWebServer.Response.NotFound;
             }
         });
         server.MapPost("/api/agrochem/sync-mrirw-use", 1024, async req =>
