@@ -1017,6 +1017,36 @@
   document.getElementById('ag-product')?.addEventListener('focus', refreshAgroProducts);
   document.getElementById('ag-product')?.addEventListener('input', updateAgroProductSuggestions);
   document.getElementById('ag-import-labels')?.addEventListener('click', () => document.getElementById('ag-label-file')?.click());
+  document.getElementById('ag-inspect-mrirw')?.addEventListener('click', () => document.getElementById('ag-mrirw-file')?.click());
+  document.getElementById('ag-mrirw-file')?.addEventListener('change', async event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const status = document.getElementById('ag-mrirw-preview');
+    status.textContent = 'Odczytuję strukturę XLSX…';
+    try {
+      if (file.size > 5 * 1024 * 1024) throw new Error('Plik przekracza limit 5 MB.');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = '';
+      for (let offset = 0; offset < bytes.length; offset += 0x8000)
+        binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+      const response = await fetch('/api/agrochem/inspect-mrirw-xlsx', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileName: file.name, base64: btoa(binary) })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Nie można odczytać XLSX.');
+      const lines = [];
+      for (const sheet of data.sheets || []) {
+        lines.push('Arkusz: ' + sheet.name);
+        for (const row of sheet.rows || []) lines.push(row.map(value => String(value ?? '')).join(' | '));
+        lines.push('');
+      }
+      if (data.errors?.length) lines.push('Uwagi: ' + data.errors.join(' · '));
+      lines.push(data.note || 'Podgląd XLSX.');
+      status.textContent = lines.join('\\n') || 'Brak arkuszy do wyświetlenia.';
+    } catch (error) { status.textContent = 'Podgląd nieudany: ' + error.message; }
+    event.target.value = '';
+  });
   async function refreshAgroCatalog() {
     try {
       const response = await fetch('/api/agrochem/catalog', { cache: 'no-store' });
