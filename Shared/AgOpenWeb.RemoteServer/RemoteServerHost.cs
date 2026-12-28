@@ -31,6 +31,7 @@ public sealed class RemoteServerHost
 {
     private static readonly HttpClient GeoportalHttp = new() { Timeout = TimeSpan.FromSeconds(20) };
     private SimpleWebServer? _server;
+    private readonly AgroChemMrirwUseStore _mrirwUseStore = new();
     private WebSocketHub? _ws;
     private MapBroadcaster? _broadcaster;
 
@@ -657,6 +658,57 @@ public sealed class RemoteServerHost
                 return Task.FromResult(new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore));
             }
         });
+        server.MapPost("/api/agrochem/import-mrirw-xlsx", 7 * 1024 * 1024, req =>
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(req.Body);
+                var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object
+                    || !root.TryGetProperty("base64", out var encoded) || encoded.ValueKind != JsonValueKind.String)
+                    throw new ArgumentException("Brak zawartości pliku XLSX.");
+                var bytes = Convert.FromBase64String(encoded.GetString() ?? string.Empty);
+                if (bytes.Length == 0 || bytes.Length > 5 * 1024 * 1024)
+                    throw new ArgumentException("Plik XLSX musi mieć od 1 bajta do 5 MB.");
+                using var input = new MemoryStream(bytes, writable: false);
+                var imported = AgroChemMrirwUseImporter.ImportXlsx(input, DateOnly.FromDateTime(DateTime.UtcNow));
+                if (imported.Records.Count == 0 || imported.Errors.Count > 0)
+                {
+                    var rejected = new { imported = false, count = imported.Records.Count, errors = imported.Errors,
+                        note = "Dane MRiRW są referencją wyszukiwania, a nie pełną etykietą." };
+                    return Task.FromResult(SimpleWebServer.Response.Text(JsonSerializer.Serialize(rejected, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
+                }
+                _mrirwUseStore.Replace(imported.Records);
+                var accepted = new { imported = true, count = imported.Records.Count, errors = Array.Empty<string>(),
+                    note = "Zapisano osobną bazę referencyjną MRiRW. Nie potwierdza ona zgodności zabiegu z pełną etykietą." };
+                return Task.FromResult(SimpleWebServer.Response.Text(JsonSerializer.Serialize(accepted, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
+            }
+            catch (Exception ex) when (ex is ArgumentException or JsonException or InvalidDataException or FormatException or IOException)
+            {
+                var error = new { imported = false, count = 0, errors = new[] { ex.Message } };
+                return Task.FromResult(new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore));
+            }
+        });
+        server.MapPost("/api/agrochem/search-mrirw-use", 8 * 1024, req =>
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(req.Body);
+                var root = document.RootElement;
+                var query = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("query", out var q)
+                    && q.ValueKind == JsonValueKind.String ? q.GetString() : string.Empty;
+                var matches = _mrirwUseStore.Search(query, 100);
+                var payload = new { count = _mrirwUseStore.Count, matches,
+                    note = "Wyniki MRiRW są danymi referencyjnymi. Szczegóły dawki i terminu należy potwierdzić w aktualnej, pełnej etykiecie." };
+                return Task.FromResult(SimpleWebServer.Response.Text(JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
+            }
+            catch (JsonException)
+            {
+                return Task.FromResult(new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes("{\\"error\\":\\"Invalid JSON\\"}"), noStore));
+            }
+        });
+        server.MapGet("/api/agrochem/mrirw-use/catalog", () =>
+            SimpleWebServer.Response.Text(JsonSerializer.Serialize(new { count = _mrirwUseStore.Count }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
         server.MapPost("/api/agrochem/import-labels", 4 * 1024 * 1024, req =>
         {
             try
