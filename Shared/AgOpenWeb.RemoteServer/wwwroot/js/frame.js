@@ -146,19 +146,21 @@ function skFrame(ts) {
 }
 // Start the connection and CanvasKit only now, with every script loaded: their callbacks reach into all of them.
 pageLoaded = true; // and the operator's input (core.js)
-transport.start();
-if (typeof CanvasKitInit === 'function') {
-  CanvasKitInit({ locateFile: f => '/vendor/' + f }).then(ck => {
-    CK = ck;
-    buildSkPaints();
-    recreateSkSurface();
-    ckStatus = skSurface ? 'ready (Skia WebGL)' : 'no WebGL surface';
-  }).catch(e => { ckStatus = 'load error: ' + e.message; });
-} else {
-  ckStatus = 'loader missing';
+if (!window.magnumOnlyMode) {
+  transport.start();
+  if (typeof CanvasKitInit === 'function') {
+    CanvasKitInit({ locateFile: f => '/vendor/' + f }).then(ck => {
+      CK = ck;
+      buildSkPaints();
+      recreateSkSurface();
+      ckStatus = skSurface ? 'ready (Skia WebGL)' : 'no WebGL surface';
+    }).catch(e => { ckStatus = 'load error: ' + e.message; });
+  } else {
+    ckStatus = 'loader missing';
+  }
+  // How this browser draws (alerts.js, for the bug report dump): once the frame rate has settled,
+  // then every minute, so a reconnected or long-running page is current too.
+  setTimeout(sendClientDiag, 10000);
+  setInterval(sendClientDiag, 60000);
+  skFrame();
 }
-// How this browser draws (alerts.js, for the bug report dump): once the frame rate has settled,
-// then every minute, so a reconnected or long-running page is current too.
-setTimeout(sendClientDiag, 10000);
-setInterval(sendClientDiag, 60000);
-skFrame();
