@@ -206,7 +206,7 @@
       return;
     }
     // Preserve interior rings as inner boundaries. Reject open, malformed or degenerate rings.
-    const matches = [...wkt.matchAll(/\\(([^()]+)\\)/g)];
+    const matches = [...wkt.matchAll(/\(([^()]+)\)/g)];
     const rings = matches.map(match => {
       const points = [];
       for (const pair of match[1].split(',')) {
