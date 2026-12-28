@@ -42,4 +42,28 @@ public sealed class AgroChemLabelCsvImporterTests
         Assert.That(result.Status, Is.EqualTo("NOT_VERIFIED"));
         Assert.That(result.Issues.Any(x => x.Code == "CROP_MISMATCH"), Is.True);
     }
+    [Test]
+    public void Validation_RequiresCompleteHistoryAndHarvestDate()
+    {
+        var use = new AgroChemLabelUse("R-123","Preparat X","Kukurydza","Chwasty","l/ha",0.5m,1m,
+            new DateOnly(2026,1,1),new DateOnly(2027,12,31),10,19,2,7,30,"Etykieta","https://www.gov.pl",new DateOnly(2026,12,1),"1.0");
+        var request = new AgroChemLabelValidationRequest("Preparat X","Kukurydza","Chwasty","l/ha",1m,
+            new DateOnly(2026,12,28),15,[]);
+        var result = AgroChemLabelValidationService.Validate(request,use);
+        Assert.That(result.Status, Is.EqualTo("NOT_VERIFIED"));
+        Assert.That(result.Issues.Any(x => x.Code == "HISTORY_INCOMPLETE"), Is.True);
+        Assert.That(result.Issues.Any(x => x.Code == "HARVEST_DATE_MISSING"), Is.True);
+    }
+
+    [Test]
+    public void Validation_RejectsHarvestBeforePreHarvestIntervalEnds()
+    {
+        var use = new AgroChemLabelUse("R-123","Preparat X","Kukurydza","Chwasty","l/ha",0.5m,1m,
+            new DateOnly(2026,1,1),new DateOnly(2027,12,31),10,19,2,7,30,"Etykieta","https://www.gov.pl",new DateOnly(2026,12,1),"1.0");
+        var request = new AgroChemLabelValidationRequest("Preparat X","Kukurydza","Chwasty","l/ha",1m,
+            new DateOnly(2026,12,1),15,[],true,new DateOnly(2026,12,20));
+        var result = AgroChemLabelValidationService.Validate(request,use);
+        Assert.That(result.Issues.Any(x => x.Code == "PRE_HARVEST_INTERVAL"), Is.True);
+    }
+
 }
