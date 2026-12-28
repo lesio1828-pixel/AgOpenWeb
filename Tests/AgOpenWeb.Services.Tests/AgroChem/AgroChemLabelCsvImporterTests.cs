@@ -1,0 +1,44 @@
+using System.Text;
+using AgOpenWeb.Services.AgroChem;
+using AgOpenWeb.Models.AgroChem;
+using NUnit.Framework;
+
+namespace AgOpenWeb.Services.Tests.AgroChem;
+
+[TestFixture]
+public sealed class AgroChemLabelCsvImporterTests
+{
+    private const string Header = "AuthorizationNumber;ProductName;Crop;Target;DoseUnit;MinimumDose;MaximumDose;AuthorizationValidFrom;AuthorizationValidTo;MinimumBbch;MaximumBbch;MaximumApplications;MinimumIntervalDays;PreHarvestIntervalDays;SourceTitle;SourceUrl;SourceRetrievedOn;LabelVersion";
+    private const string Row = "R-123;Preparat X;Kukurydza;Chwasty;l/ha;0,5;1,0;2026-01-01;2027-12-31;10;19;2;7;30;Etykieta MRiRW;https://www.gov.pl/etykiety;2026-12-01;1.0";
+
+    [Test]
+    public void Import_AcceptsCompleteNormalizedCsv()
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(Header + "\n" + Row));
+        var result = AgroChemLabelCsvImporter.Import(stream);
+        Assert.That(result.Errors, Is.Empty);
+        Assert.That(result.Records, Has.Count.EqualTo(1));
+        Assert.That(result.Records[0].MaximumDose, Is.EqualTo(1.0m));
+    }
+
+    [Test]
+    public void Import_RejectsMissingRequiredColumns()
+    {
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes("ProductName;Crop\nX;Kukurydza"));
+        var result = AgroChemLabelCsvImporter.Import(stream);
+        Assert.That(result.Records, Is.Empty);
+        Assert.That(result.Errors, Is.Not.Empty);
+    }
+
+    [Test]
+    public void Validation_RequiresExactCropAndDoseRange()
+    {
+        var use = new AgroChemLabelUse("R-123","Preparat X","Kukurydza","Chwasty","l/ha",0.5m,1m,
+            new DateOnly(2026,1,1),new DateOnly(2027,12,31),10,19,2,7,30,"Etykieta","https://www.gov.pl",new DateOnly(2026,12,1),"1.0");
+        var request = new AgroChemLabelValidationRequest("Preparat X","Pszenica ozima","Chwasty","l/ha",1m,
+            new DateOnly(2026,12,28),15,[]);
+        var result = AgroChemLabelValidationService.Validate(request,use);
+        Assert.That(result.Status, Is.EqualTo("NOT_VERIFIED"));
+        Assert.That(result.Issues.Any(x => x.Code == "CROP_MISMATCH"), Is.True);
+    }
+}
