@@ -77,6 +77,7 @@
     const count = geoSelectedIds().length;
     geoTransfer.disabled = count === 0;
     geoAggregate.disabled = count < 2;
+    window.setGeoportalMapGeometries?.(geoportalFound.filter(x => geoSelectedIds().includes(x.parcelId)));
   }
   document.getElementById('module-geoportal')?.addEventListener('pointerdown', e => {
     e.stopPropagation();
