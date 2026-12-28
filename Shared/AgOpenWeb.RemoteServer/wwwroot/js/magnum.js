@@ -1047,6 +1047,63 @@
     } catch (error) { status.textContent = 'Podgląd nieudany: ' + error.message; }
     event.target.value = '';
   });
+  document.getElementById('ag-import-mrirw')?.addEventListener('click', () => document.getElementById('ag-mrirw-import-file')?.click());
+  document.getElementById('ag-mrirw-import-file')?.addEventListener('change', async event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const status = document.getElementById('ag-mrirw-search-results');
+    status.textContent = 'Importuję rekordy MRiRW…';
+    try {
+      if (file.size > 5 * 1024 * 1024) throw new Error('Plik przekracza limit 5 MB.');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      let binary = '';
+      for (let offset = 0; offset < bytes.length; offset += 0x8000)
+        binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+      const response = await fetch('/api/agrochem/import-mrirw-xlsx', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileName: file.name, base64: btoa(binary) })
+      });
+      const data = await response.json();
+      if (!response.ok || !data.imported) throw new Error((data.errors || [data.error || 'Import odrzucony']).join(' | '));
+      status.textContent = 'Zaimportowano ' + data.count + ' rekordów. ' + data.note;
+      await searchMrirwUses();
+    } catch (error) { status.textContent = 'Import MRiRW nieudany: ' + error.message; }
+    event.target.value = '';
+  });
+  async function searchMrirwUses() {
+    const status = document.getElementById('ag-mrirw-search-results');
+    if (!status) return;
+    const query = document.getElementById('ag-mrirw-search')?.value || '';
+    status.textContent = 'Szukam w bazie MRiRW…';
+    try {
+      const response = await fetch('/api/agrochem/search-mrirw-use', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Błąd wyszukiwania');
+      const lines = ['Baza: ' + data.count + ' rekordów; wyników: ' + data.matches.length];
+      for (const item of data.matches) {
+        lines.push([item.productName, 'zezw. ' + item.authorizationNumber, item.crop, item.target,
+          item.activeSubstance ? 'substancja: ' + item.activeSubstance : '',
+          item.doseText ? 'dawka z eksportu: ' + item.doseText : '',
+          item.timingText ? 'termin: ' + item.timingText : '',
+          item.useEndDate ? 'stosowanie do: ' + item.useEndDate : ''].filter(Boolean).join(' · '));
+      }
+      lines.push(data.note || '');
+      status.textContent = lines.join('\n');
+    } catch (error) { status.textContent = 'Wyszukiwanie MRiRW nieudane: ' + error.message; }
+  }
+  document.getElementById('ag-mrirw-search-button')?.addEventListener('click', searchMrirwUses);
+  document.getElementById('ag-mrirw-search')?.addEventListener('keydown', event => {
+    if (event.key === 'Enter') searchMrirwUses();
+  });
+  fetch('/api/agrochem/mrirw-use/catalog', { cache: 'no-store' }).then(response => response.json())
+    .then(data => {
+      const status = document.getElementById('ag-mrirw-search-results');
+      if (status) status.textContent = 'Baza zastosowań MRiRW: ' + data.count + ' rekordów. ' +
+        (data.count ? 'Wpisz preparat, uprawę, agrofaga lub substancję i wybierz Szukaj.' : 'Zaimportuj eksport XLSX MRiRW.');
+    }).catch(() => {});
   async function refreshAgroCatalog() {
     try {
       const response = await fetch('/api/agrochem/catalog', { cache: 'no-store' });
