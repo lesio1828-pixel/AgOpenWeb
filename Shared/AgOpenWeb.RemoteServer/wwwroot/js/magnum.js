@@ -33,7 +33,7 @@
       put('mag-engine', t?.engineTemperatureC, 1);
       put('mag-voltage', t?.batteryVoltage, 1);
       put('mag-fuel', t?.fuelLevelPercent, 0);
-      put('mag-oil', t?.oilPressureSwitchOn == null ? null : (t.oilPressureSwitchOn ? 'OK' : 'ALARM'));
+      put('mag-oil', t?.oilPressureSwitchOn == null ? null : (t.oilPressureSwitchOn ? 'WŁ.' : 'WYŁ.'));
       put('mag-oil-state', t?.oilPressureSwitchOn == null ? 'brak sygnału' : 'stan przełącznika');
       put('mag-trans', t?.transmissionTemperatureC, 1);
       document.getElementById('mag-updated').textContent = t?.receivedAtUtc ? 'Ostatni odczyt: ' + new Date(t.receivedAtUtc).toLocaleTimeString() : 'Oczekiwanie na pierwszy odczyt…';
