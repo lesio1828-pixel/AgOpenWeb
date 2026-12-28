@@ -193,7 +193,7 @@
   geoSaveBoundary?.addEventListener('click', e => {
     e.stopPropagation();
     const wkt = (geoportalAggregateWkt || '').trim();
-    if (!/^POLYGON\\s*\\(/i.test(wkt) || !wkt.endsWith(')')) {
+    if (!/^POLYGON\s*\(/i.test(wkt) || !wkt.endsWith(')')) {
       geoAggregateStatus.textContent = 'Brak poprawnej geometrii POLYGON. Wygeneruj połączony obrys ponownie.';
       return;
     }
@@ -210,7 +210,7 @@
     const rings = matches.map(match => {
       const points = [];
       for (const pair of match[1].split(',')) {
-        const xy = pair.trim().split(/\\s+/).map(Number);
+        const xy = pair.trim().split(/\s+/).map(Number);
         if (xy.length !== 2 || !Number.isFinite(xy[0]) || !Number.isFinite(xy[1])
             || Math.abs(xy[0]) > 180 || Math.abs(xy[1]) > 90) return null;
         const east = lonToE(xy[0]), north = latToN(xy[1]);
