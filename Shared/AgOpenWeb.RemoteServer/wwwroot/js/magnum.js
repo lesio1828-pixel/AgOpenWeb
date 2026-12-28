@@ -13,6 +13,93 @@
     const today = new Date();
     appliedDate.value = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-');
   }
+
+  // Spray-session capture uses AgOpenWeb's native unique-coverage counter (overlaps counted once).
+  // The operator marks manual spray on/off; this is not a physical flow-meter signal.
+  const sprayStart = document.getElementById('ag-spray-start');
+  const sprayPause = document.getElementById('ag-spray-pause');
+  const sprayResume = document.getElementById('ag-spray-resume');
+  const sprayFinish = document.getElementById('ag-spray-finish');
+  const sprayStatus = document.getElementById('ag-spray-status');
+  let latestAgroStatus = null;
+  let latestAgroTick = null;
+  let spraySession = null;
+
+  function renderSpraySession() {
+    const running = !!spraySession?.running;
+    const paused = !!spraySession && !running && !spraySession.finalized;
+    if (sprayStart) sprayStart.disabled = !!spraySession || !Number.isFinite(latestAgroStatus?.fieldData?.actualAreaSqM);
+    if (sprayPause) sprayPause.disabled = !running;
+    if (sprayResume) sprayResume.disabled = !paused || !Number.isFinite(latestAgroStatus?.fieldData?.actualAreaSqM);
+    if (sprayFinish) sprayFinish.disabled = !spraySession || !!spraySession.finalized;
+    if (!sprayStatus) return;
+    if (!spraySession) {
+      const fieldDataReady = Number.isFinite(latestAgroStatus?.fieldData?.actualAreaSqM);
+      sprayStatus.textContent = fieldDataReady
+        ? 'Pokrycie GPS: gotowe. Rozpocznij rejestrację, gdy oprysk będzie włączony.'
+        : 'Pokrycie GPS: otwórz pole w AgOpenWeb, aby udostępnić licznik pokrycia.';
+      return;
+    }
+    const ha = spraySession.areaSqM / 10000;
+    const speed = Number.isFinite(latestAgroTick?.pose?.speed) ? latestAgroTick.pose.speed * 3.6 : null;
+    const mode = spraySession.finalized ? 'Zakończono' : running ? 'OPRYSK AKTYWNY — rejestracja ręczna' : 'WSTRZYMANO';
+    sprayStatus.textContent = mode + ' · unikalne pokrycie: ' + ha.toFixed(3) + ' ha'
+      + (speed == null ? '' : ' · GPS ' + speed.toFixed(1) + ' km/h')
+      + (spraySession.coverageReset ? ' · wykryto reset licznika pola; część danych mogła nie zostać ujęta' : '');
+  }
+
+  window.addEventListener('agopenweb:status', event => {
+    latestAgroStatus = event.detail || null;
+    const area = latestAgroStatus?.fieldData?.actualAreaSqM;
+    if (spraySession && Number.isFinite(area)) {
+      if (spraySession.running && Number.isFinite(spraySession.lastAreaSqM)) {
+        const delta = area - spraySession.lastAreaSqM;
+        if (delta >= 0) spraySession.areaSqM += delta;
+        else spraySession.coverageReset = true;
+      }
+      spraySession.lastAreaSqM = area;
+    }
+    renderSpraySession();
+  });
+  window.addEventListener('agopenweb:tick', event => {
+    latestAgroTick = event.detail || null;
+    renderSpraySession();
+  });
+
+  sprayStart?.addEventListener('click', () => {
+    const area = latestAgroStatus?.fieldData?.actualAreaSqM;
+    const product = document.getElementById('ag-product')?.value.trim();
+    const field = document.getElementById('ag-field')?.value.trim();
+    const parcels = document.getElementById('ag-parcels')?.value.trim();
+    if (!Number.isFinite(area)) { sprayStatus.textContent = 'Nie można rozpocząć: brak aktywnego licznika pokrycia pola.'; return; }
+    if (!product || !field || !parcels) { sprayStatus.textContent = 'Najpierw wybierz preparat, pole i działki Geoportalu.'; return; }
+    spraySession = { startedAt: new Date().toISOString(), endedAt: null, areaSqM: 0, lastAreaSqM: area, running: true, finalized: false, coverageReset: false };
+    renderSpraySession();
+  });
+  sprayPause?.addEventListener('click', () => {
+    if (!spraySession?.running) return;
+    spraySession.running = false;
+    spraySession.lastAreaSqM = latestAgroStatus?.fieldData?.actualAreaSqM ?? spraySession.lastAreaSqM;
+    renderSpraySession();
+  });
+  sprayResume?.addEventListener('click', () => {
+    if (!spraySession || spraySession.finalized) return;
+    const area = latestAgroStatus?.fieldData?.actualAreaSqM;
+    if (!Number.isFinite(area)) return;
+    spraySession.lastAreaSqM = area;
+    spraySession.running = true;
+    renderSpraySession();
+  });
+  sprayFinish?.addEventListener('click', () => {
+    if (!spraySession || spraySession.finalized) return;
+    spraySession.running = false;
+    spraySession.finalized = true;
+    spraySession.endedAt = new Date().toISOString();
+    renderSpraySession();
+    document.getElementById('ag-save-treatment')?.click();
+  });
+  renderSpraySession();
+
   open.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = !modules.hidden; panel.hidden = true; if (geoPanel) endMapTap(); geoPanel.hidden = true; });
   modulesClose?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; });
   document.getElementById('module-magnum')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; agroPanel.hidden = true; if (geoPanel) geoPanel.hidden = true; panel.hidden = false; });
@@ -34,6 +121,7 @@
   });
   document.getElementById('ag-save-treatment')?.addEventListener('click', async () => {
     const result = document.getElementById('ag-result');
+    if (spraySession && !spraySession.finalized) { result.textContent = 'Zakończ lub wstrzymaj rejestrację oprysku przed zapisaniem zabiegu.'; return; }
     const value = id => document.getElementById(id).value.trim();
     const numeric = id => Number(value(id));
     const area = numeric('ag-area'), dose = numeric('ag-dose'), water = numeric('ag-water');
@@ -75,7 +163,14 @@
       totalWaterLitres: area * water,
       effectiveSprayWidthMetres: numeric('ag-width'),
       areaMeasurementMethod: agAreaMeasurementMethod,
-      labelVerification: 'NOT_VERIFIED'
+      labelVerification: 'NOT_VERIFIED',
+      ...(spraySession?.finalized ? {
+        coverageAreaSqM: Number(spraySession.areaSqM.toFixed(2)),
+        coverageAreaHa: Number((spraySession.areaSqM / 10000).toFixed(4)),
+        coverageStartedAt: spraySession.startedAt,
+        coverageEndedAt: spraySession.endedAt,
+        coverageMeasurementMethod: 'AGOPENWEB_FIELD_COVERAGE_DELTA'
+      } : {})
     };
     result.textContent = 'Zapisuję zabieg…';
     try {
@@ -83,6 +178,8 @@
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Błąd zapisu');
       result.textContent = 'Zabieg zapisany w ewidencji. Kontrola etykiety pozostaje NIEPOTWIERDZONA.';
+      if (spraySession?.finalized) spraySession = null;
+      renderSpraySession();
       refreshAgroTreatments();
     } catch (error) { result.textContent = 'Nie udało się zapisać zabiegu: ' + error.message; }
   });
