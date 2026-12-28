@@ -27,7 +27,6 @@ using AgOpenWeb.Models.State;
 using AgOpenWeb.Desktop.Services;
 using AgOpenWeb.Services.Threading;
 using AgOpenWeb.Services.Magnum;
-using AgOpenWeb.Desktop.Services;
 
 namespace AgOpenWeb.Desktop.DependencyInjection;
 
