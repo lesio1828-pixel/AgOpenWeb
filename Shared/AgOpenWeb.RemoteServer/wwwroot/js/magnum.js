@@ -25,6 +25,7 @@
   if (!panel || !open || !close) return;
   const magnumOnly = new URLSearchParams(window.location.search).get('magnumMonitorOnly') === '1';
   if (magnumOnly) {
+    window.magnumOnlyMode = true;
     panel.hidden = false;
     document.body.classList.add('magnum-popout');
     document.body.appendChild(panel);
