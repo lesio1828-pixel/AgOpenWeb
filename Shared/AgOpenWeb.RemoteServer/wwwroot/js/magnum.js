@@ -91,7 +91,7 @@
     if (!parcelIds.length) { geoStatus.textContent = 'Wpisz identyfikator działki lub obręb i numer.'; return; }
     if (parcelIds.length > 10) { geoStatus.textContent = 'Jednorazowo można wyszukać maksymalnie 10 pozycji.'; return; }
     geoStatus.textContent = 'Łączę się z ULDK GUGiK…';
-    geoResults.replaceChildren(); geoportalFound = []; updateGeoActions();
+    geoResults.replaceChildren(); geoportalFound = []; window.setGeoportalAggregateGeometry?.(null); updateGeoActions();
     try {
       const response = await fetch('/api/geoportal/lookup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parcelIds }) });
       const data = await response.json();
@@ -176,7 +176,8 @@
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Nie udało się połączyć geometrii');
       const kind = data.geometryWkt?.startsWith('MULTIPOLYGON') ? 'MULTIPOLYGON' : 'POLYGON';
-      geoAggregateStatus.textContent = 'ULDK zwrócił połączoną geometrię ' + kind + ' dla ' + data.parcelIds.length + ' działek (EPSG:2180). Granica nie została jeszcze ustawiona jako obrys pola AgOpen.';
+      window.setGeoportalAggregateGeometry?.(data.geometryWkt);
+      geoAggregateStatus.textContent = 'Połączona geometria ' + kind + ' dla ' + data.parcelIds.length + ' działek została wyświetlona na mapie (EPSG:4326). Nie zapisano jej jeszcze jako obrysu pola AgOpen.';
     } catch (error) { geoAggregateStatus.textContent = 'Błąd łączenia: ' + error.message; }
   });
   close.addEventListener('pointerdown', e => { e.stopPropagation(); panel.hidden = true; });
