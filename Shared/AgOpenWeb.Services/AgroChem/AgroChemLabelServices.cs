@@ -219,9 +219,15 @@ public static class AgroChemLabelValidationService
         if (request.Bbch is null || request.Bbch < use.MinimumBbch || request.Bbch > use.MaximumBbch)
             Add("BBCH_OUT_OF_RANGE", "Faza BBCH nie mieści się w zakresie etykiety lub nie została podana.");
         var previous = request.PreviousApplications ?? [];
+        if (!request.ApplicationHistoryComplete)
+            Add("HISTORY_INCOMPLETE", "Nie potwierdzono kompletności historii zabiegów na działce; limit i odstępy pozostają niesprawdzone.");
         if (previous.Count + 1 > use.MaximumApplications) Add("APPLICATION_LIMIT", "Przekroczono maksymalną liczbę zabiegów.");
         if (previous.Count > 0 && request.ApplicationDate < previous.Max().AddDays(use.MinimumIntervalDays))
             Add("INTERVAL", "Nie zachowano minimalnego odstępu między zabiegami.");
+        if (request.PlannedHarvestDate is null)
+            Add("HARVEST_DATE_MISSING", "Brak planowanej daty zbioru — nie można sprawdzić karencji.");
+        else if (request.PlannedHarvestDate.Value < request.ApplicationDate.AddDays(use.PreHarvestIntervalDays))
+            Add("PRE_HARVEST_INTERVAL", "Planowany zbiór przypada przed upływem okresu karencji.");
         return new(issues.Count == 0 ? "RULES_MATCH_LABEL_DATA" : "NOT_VERIFIED", issues,
             use.SourceTitle, use.SourceUrl, use.SourceRetrievedOn, use.LabelVersion);
     }
