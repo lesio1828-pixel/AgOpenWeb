@@ -841,18 +841,21 @@
       magLatestTelemetry = t;
       const link = document.getElementById('mag-link');
       link.textContent = data.connected ? 'Adapter USB połączony'
-        : (magSelectedPort ? 'Łączenie / oczekiwanie na dane z portu ' + magSelectedPort
-          : (t ? 'Brak świeżych danych z adaptera' : 'Wybierz port USB/COM, aby połączyć adapter.'));
+        : data.serialConnected ? 'POŁĄCZONO — BRAK ŚWIEŻYCH DANYCH'
+          : (magSelectedPort ? 'Łączenie / oczekiwanie na dane z portu ' + magSelectedPort
+            : (t ? 'Brak świeżych danych z adaptera' : 'Wybierz port USB/COM, aby połączyć adapter.'));
       link.className = 'mag-link ' + (data.connected ? 'online' : 'offline');
-      put('mag-rpm', t?.engineRpm);
-      put('mag-engine', t?.engineTemperatureC, 1);
-      put('mag-voltage', t?.batteryVoltage, 1);
-      put('mag-fuel', t?.fuelLevelPercent, 0);
-      put('mag-oil', t?.oilPressureSwitchOn == null ? null : (t.oilPressureSwitchOn ? 'WŁ.' : 'WYŁ.'));
-      put('mag-oil-state', t?.oilPressureSwitchOn == null ? 'brak sygnału' : 'stan przełącznika');
-      put('mag-trans', t?.transmissionTemperatureC, 1);
+      put('mag-rpm', data.connected ? t?.engineRpm : null);
+      put('mag-engine', data.connected ? t?.engineTemperatureC : null, 1);
+      put('mag-voltage', data.connected ? t?.batteryVoltage : null, 1);
+      put('mag-fuel', data.connected ? t?.fuelLevelPercent : null, 0);
+      put('mag-oil', !data.connected || t?.oilPressureSwitchOn == null ? null : (t.oilPressureSwitchOn ? 'WŁ.' : 'WYŁ.'));
+      put('mag-oil-state', !data.connected ? 'brak świeżego odczytu' : t?.oilPressureSwitchOn == null ? 'brak sygnału' : 'stan przełącznika');
+      put('mag-trans', data.connected ? t?.transmissionTemperatureC : null, 1);
       put('mag-hours', Number.isFinite(data.engineHours) ? data.engineHours.toFixed(2).replace('.', ',') : '0,00');
-      document.getElementById('mag-updated').textContent = t?.receivedAtUtc ? 'Ostatni odczyt: ' + new Date(t.receivedAtUtc).toLocaleTimeString() : 'Oczekiwanie na pierwszy odczyt…';
+      document.getElementById('mag-updated').textContent = t?.receivedAtUtc
+        ? 'Ostatni odczyt: ' + new Date(t.receivedAtUtc).toLocaleTimeString() + (data.connected ? '' : ' (STARE)')
+        : 'Oczekiwanie na pierwszy odczyt…';
       if (data.persistenceError) document.getElementById('mag-updated').textContent += ' · Błąd zapisu historii: ' + data.persistenceError;
       draw(data.history);
       evaluateMagnumAlarms();
