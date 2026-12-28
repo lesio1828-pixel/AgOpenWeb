@@ -40,6 +40,23 @@ public sealed class AgroChemTreatmentStore
         lock (_gate) return _records.ToArray();
     }
 
+    public IReadOnlyList<DateOnly> GetPreviousApplicationDates(IEnumerable<string> parcelIds, string product, string crop)
+    {
+        ArgumentNullException.ThrowIfNull(parcelIds);
+        var ids = parcelIds.Where(x => !string.IsNullOrWhiteSpace(x)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (ids.Count == 0) return [];
+        lock (_gate)
+        {
+            return _records
+                .Where(x => string.Equals(x.Product, product, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(x.Crop, crop, StringComparison.OrdinalIgnoreCase)
+                    && x.GeoportalParcelIds.Any(ids.Contains))
+                .Select(x => DateOnly.FromDateTime(x.AppliedAt.LocalDateTime))
+                .OrderBy(x => x)
+                .ToArray();
+        }
+    }
+
     public void Add(AgroChemTreatmentRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
