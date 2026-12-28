@@ -690,6 +690,25 @@ public sealed class RemoteServerHost
                 return Task.FromResult(new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore));
             }
         });
+        server.MapPost("/api/agrochem/sync-mrirw-use", 1024, async req =>
+        {
+            try
+            {
+                var sync = new AgroChemMrirwAutoSyncService(_mrirwUseStore);
+                var result = await sync.DownloadAndImportAsync().ConfigureAwait(false);
+                var payload = new { imported = true, count = result.ImportedCount, fileBytes = result.FileBytes,
+                    retrievedOn = result.RetrievedOn, sourceUrl = result.SourceUrl,
+                    note = "Zaktualizowano bazę zastosowań MRiRW. To dane referencyjne, nie pełna etykieta i nie automatyczne zatwierdzenie zabiegu." };
+                return SimpleWebServer.Response.Text(JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException
+                or IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                var error = new { imported = false, error = ex.Message };
+                return new SimpleWebServer.Response(502, "application/json",
+                    System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore);
+            }
+        });
         server.MapPost("/api/agrochem/import-mrirw-csv", 5 * 1024 * 1024, req =>
         {
             try
