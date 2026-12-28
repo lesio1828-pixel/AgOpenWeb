@@ -15,12 +15,12 @@ window.setGeoportalMapGeometries = function (items) {
   const rings = [];
   for (const item of items || []) {
     const wkt = item && item.geometryWkt;
-    if (typeof wkt !== 'string' || !/^(MULTI)?POLYGON\\s*\\(/i.test(wkt.trim())) continue;
-    const matches = wkt.matchAll(/\\(([^()]+)\\)/g);
+    if (typeof wkt !== 'string' || !/^(MULTI)?POLYGON\s*\(/i.test(wkt.trim())) continue;
+    const matches = wkt.matchAll(/\(([^()]+)\)/g);
     for (const match of matches) {
       const points = [];
       for (const pair of match[1].split(',')) {
-        const xy = pair.trim().split(/\\s+/).map(Number);
+        const xy = pair.trim().split(/\s+/).map(Number);
         if (xy.length < 2 || !Number.isFinite(xy[0]) || !Number.isFinite(xy[1])) continue;
         points.push({ e: lonToE(xy[0]), n: latToN(xy[1]) });
       }
