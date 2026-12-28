@@ -653,8 +653,13 @@ public sealed class RemoteServerHost
                 if (record is null) throw new ArgumentException("Brak danych zabiegu.");
                 if (agroChemTreatments is null) throw new InvalidOperationException("Ewidencja zabiegów jest niedostępna.");
                 if (agroChemCatalog is null) throw new InvalidOperationException("Katalog etykiet jest niedostępny.");
-                var previousApplications = agroChemTreatments.GetPreviousApplicationDates(
+                var storedPreviousApplications = agroChemTreatments.GetPreviousApplicationDates(
                     record.GeoportalParcelIds ?? Array.Empty<string>(), record.Product, record.Crop);
+                var previousApplications = storedPreviousApplications
+                    .Concat(record.AdditionalPreviousApplications ?? Array.Empty<DateOnly>())
+                    .Distinct()
+                    .OrderBy(x => x)
+                    .ToArray();
                 var validationRequest = new AgroChemLabelValidationRequest(
                     record.Product, record.Crop, record.Target, record.DoseUnit, record.DosePerHa,
                     DateOnly.FromDateTime(record.AppliedAt.LocalDateTime), record.Bbch,
