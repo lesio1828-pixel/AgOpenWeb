@@ -356,7 +356,7 @@ public sealed class RemoteServerHost
         ISmartWasCalibrationService smartWas, IUdpCommunicationService udp,
         INtripProfileService ntripProfiles, IFieldService fields, ISettingsService settings,
         IVehicleProfileService vehicleProfiles, IPersistentStateService persist,
-        INtripClientService? ntrip = null, int port = 5174, MagnumTelemetryStore? magnumTelemetry = null, AgroChemLabelCatalog? agroChemCatalog = null)
+        INtripClientService? ntrip = null, int port = 5174, MagnumTelemetryStore? magnumTelemetry = null, AgroChemLabelCatalog? agroChemCatalog = null, AgroChemTreatmentStore? agroChemTreatments = null)
     {
         Port = port;
 
@@ -507,6 +507,27 @@ public sealed class RemoteServerHost
                 .OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase)
                 .ToArray() ?? Array.Empty<string>();
             return SimpleWebServer.Response.Text(JsonSerializer.Serialize(products, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
+        });
+        server.MapGet("/api/agrochem/treatments", () =>
+        {
+            var records = agroChemTreatments?.GetAll() ?? Array.Empty<AgroChemTreatmentRecord>();
+            return SimpleWebServer.Response.Text(JsonSerializer.Serialize(records, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
+        });
+        server.MapPost("/api/agrochem/treatments", 32 * 1024, req =>
+        {
+            try
+            {
+                var record = JsonSerializer.Deserialize<AgroChemTreatmentRecord>(req.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (record is null) throw new ArgumentException("Brak danych zabiegu.");
+                if (agroChemTreatments is null) throw new InvalidOperationException("Ewidencja zabiegów jest niedostępna.");
+                agroChemTreatments.Add(record);
+                return Task.FromResult(SimpleWebServer.Response.Text(JsonSerializer.Serialize(new { saved = true }), "application/json", noStore));
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.Text.Json.JsonException or IOException)
+            {
+                var error = new { saved = false, error = ex.Message };
+                return Task.FromResult(new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore));
+            }
         });
         server.MapGet("/", () => SimpleWebServer.Response.Text(ReadAsset("index.html"), "text/html", noStore));
         server.MapGet("/transport.js", () => SimpleWebServer.Response.Text(ReadAsset("transport.js"), "text/javascript", noStore));
