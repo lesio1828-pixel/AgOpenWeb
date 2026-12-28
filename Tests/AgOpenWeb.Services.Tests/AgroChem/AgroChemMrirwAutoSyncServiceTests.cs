@@ -10,10 +10,10 @@ public sealed class AgroChemMrirwAutoSyncServiceTests
     public void FindWorkbookUrl_ResolvesOfficialGovPlAttachment()
     {
         const string page = "https://www.gov.pl/web/rolnictwo/wyszukiwarka-srodkow-ochrony-roslin.";
-        const string html = "<a href=\"https://www.gov.pl/attachment/123/Rejestr_zastosowanie.xlsx\">Pobierz Rejestr_zastosowanie.xlsx</a>";
+        const string html = "<a href=\"/attachment/b63d263a-f0c7-45f6-8dec-a0c87faf101a\">Plik źródłowy Rejestr\\u200b_zastosowanie.xlsx 1.74MB</a>";
         var uri = AgroChemMrirwAutoSyncService.FindWorkbookUrl(html, page);
         Assert.That(uri.Host, Is.EqualTo("www.gov.pl"));
-        Assert.That(uri.AbsolutePath, Does.EndWith(".xlsx"));
+        Assert.That(uri.AbsolutePath, Does.StartWith("/attachment/"));
     }
 
     [Test]
