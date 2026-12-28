@@ -14,11 +14,15 @@ public static class GeoportalParcelMerger
         var reader = new WKTReader();
         Geometry? merged = null;
         var parcelCount = 0;
+        var totalWktCharacters = 0;
 
         foreach (var sourceWkt in parcelWkts)
         {
             if (string.IsNullOrWhiteSpace(sourceWkt)) continue;
             var wkt = sourceWkt.Trim();
+            if (wkt.Length > 2_000_000 || totalWktCharacters + wkt.Length > MaximumWktCharacters)
+                throw new FormatException("Dane geometrii działek przekraczają limit 5 MB.");
+            totalWktCharacters += wkt.Length;
             if (wkt.StartsWith("SRID=", StringComparison.OrdinalIgnoreCase))
             {
                 var separator = wkt.IndexOf(';');
