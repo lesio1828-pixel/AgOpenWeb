@@ -41,7 +41,8 @@
       field: document.getElementById('ag-field')?.value.trim() || '',
       parcels: (document.getElementById('ag-parcels')?.value || '').split(',').map(x => x.trim()).filter(Boolean).join('|'),
       product: document.getElementById('ag-product')?.value.trim() || '',
-      crop: document.getElementById('ag-crop')?.value || ''
+      crop: document.getElementById('ag-crop')?.value || '',
+      scene: activeSceneIdentity()
     };
   }
 
