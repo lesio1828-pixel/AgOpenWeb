@@ -6,11 +6,27 @@
   const modules = document.getElementById('modules-panel');
   const modulesClose = document.getElementById('modules-close');
   const message = document.getElementById('module-message');
+  const agroPanel = document.getElementById('agrochem-panel');
   if (!panel || !open || !close) return;
   open.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = !modules.hidden; panel.hidden = true; });
   modulesClose?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; });
-  document.getElementById('module-magnum')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; panel.hidden = false; });
-  document.getElementById('module-agrochem')?.addEventListener('pointerdown', e => { e.stopPropagation(); message.textContent = 'AgroChem GPS: trwa przenoszenie logiki etykiet, ewidencji i pomiaru GPS z WinForms.'; });
+  document.getElementById('module-magnum')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; agroPanel.hidden = true; panel.hidden = false; });
+  document.getElementById('module-agrochem')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; panel.hidden = true; agroPanel.hidden = false; });
+  document.getElementById('agrochem-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); agroPanel.hidden = true; });
+  document.getElementById('ag-calculate')?.addEventListener('click', async () => {
+    const result = document.getElementById('ag-result');
+    const number = id => Number(document.getElementById(id).value);
+    const bbchText = document.getElementById('ag-bbch').value.trim();
+    const draft = { crop: document.getElementById('ag-crop').value, product: document.getElementById('ag-product').value.trim(), target: document.getElementById('ag-target').value.trim(), bbch: bbchText ? Number(bbchText) : null, areaHa: number('ag-area'), dosePerHa: number('ag-dose'), doseUnit: document.getElementById('ag-unit').value, waterPerHa: number('ag-water'), effectiveSprayWidthMetres: number('ag-width') };
+    result.textContent = 'Obliczam…';
+    try {
+      const response = await fetch('/api/agrochem/calculate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Błąd obliczeń');
+      const x = data.calculation;
+      result.textContent = `Łączna ilość preparatu: ${x.totalProduct} ${x.doseUnit.replace('/ha','')}\nŁączna ilość wody: ${x.totalWaterLitres} l\nPowierzchnia: ${x.areaHa} ha\nKontrola etykiety: NIEPOTWIERDZONA`;
+    } catch (error) { result.textContent = 'Nie udało się obliczyć: ' + error.message; }
+  });
   document.getElementById('module-geoportal')?.addEventListener('pointerdown', e => { e.stopPropagation(); message.textContent = 'Geoportal: następny etap obejmie wyszukiwanie działek, pobieranie granic i wybór działek na mapie.'; });
   close.addEventListener('pointerdown', e => { e.stopPropagation(); panel.hidden = true; });
   const put = (id, value, digits = 0) => {
