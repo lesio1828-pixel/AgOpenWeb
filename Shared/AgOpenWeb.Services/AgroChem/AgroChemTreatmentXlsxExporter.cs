@@ -61,7 +61,7 @@ public static class AgroChemTreatmentXlsxExporter
                 r.FieldName, string.Join(", ", r.GeoportalParcelIds ?? Array.Empty<string>()), r.Crop, r.Product,
                 r.Target, r.Bbch, r.AreaHa, r.AreaMeasurementMethod, r.LabelVerification,
                 r.ApplicationHistoryComplete ? "TAK" : "NIE",
-                string.Join(", ", r.AdditionalPreviousApplications ?? Array.Empty<DateOnly>())]);
+                string.Join(", ", (r.AdditionalPreviousApplications ?? Array.Empty<DateOnly>()).Select(x => x.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))]);
         return rows;
     }
 
