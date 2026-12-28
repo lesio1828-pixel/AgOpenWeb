@@ -982,7 +982,7 @@ public sealed class RemoteServerHost
                 return "\"" + value.Replace("\"", "\"\"") + "\"";
             }
             var csv = new System.Text.StringBuilder("\uFEFF");
-            csv.AppendLine(string.Join(";", new[] { "Data zabiegu", "Pole", "Działki Geoportalu", "Uprawa", "Preparat", "Agrofag / cel", "BBCH", "Powierzchnia ha", "Dawka/ha", "Jednostka", "Woda l/ha", "Łączna ilość preparatu", "Łączna ilość wody l", "Szerokość robocza m", "Metoda pomiaru", "Kontrola etykiety", "Historia wcześniejszych zabiegów kompletna", "Dodatkowe wcześniejsze daty", "Pokrycie GPS m²", "Pokrycie GPS ha", "Punkty śladu GPS", "Start rejestracji GPS", "Koniec rejestracji GPS" }.Select(Cell)));
+            csv.AppendLine(string.Join(";", new[] { "Data zabiegu", "Pole", "Działki Geoportalu", "Uprawa", "Preparat", "Agrofag / cel", "BBCH", "Powierzchnia ha", "Dawka/ha", "Jednostka", "Woda l/ha", "Łączna ilość preparatu", "Łączna ilość wody l", "Szerokość robocza m", "Metoda pomiaru", "Kontrola etykiety", "Historia wcześniejszych zabiegów kompletna", "Dodatkowe wcześniejsze daty", "Pokrycie GPS m²", "Pokrycie GPS ha", "Punkty śladu GPS", "Ślad GPS ucięty", "Start rejestracji GPS", "Koniec rejestracji GPS" }.Select(Cell)));
             foreach (var record in records.OrderBy(x => x.AppliedAt))
             {
                 var values = new[]
@@ -999,6 +999,7 @@ public sealed class RemoteServerHost
                     record.CoverageAreaSqM?.ToString(CultureInfo.InvariantCulture) ?? "",
                     record.CoverageAreaHa?.ToString(CultureInfo.InvariantCulture) ?? "",
                     (record.CoverageTrackPoints?.Count ?? 0).ToString(CultureInfo.InvariantCulture),
+                    record.CoverageTrackPointsTruncated ? "TAK" : "NIE",
                     record.CoverageStartedAt?.ToString("O", CultureInfo.InvariantCulture) ?? "",
                     record.CoverageEndedAt?.ToString("O", CultureInfo.InvariantCulture) ?? ""
                 };
