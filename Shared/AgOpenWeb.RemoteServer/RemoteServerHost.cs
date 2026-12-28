@@ -447,7 +447,7 @@ public sealed class RemoteServerHost
                 {
                     var url = "https://uldk.gugik.gov.pl/?request=GetParcelByIdOrNr&id=" +
                         Uri.EscapeDataString(id) +
-                        "&result=id,voivodeship,county,commune,region,parcel,geom_wkt&srid=2180";
+                        "&result=id,voivodeship,county,commune,region,parcel,geom_wkt&srid=4326";
                     var body = await GeoportalHttp.GetStringAsync(url).ConfigureAwait(false);
                     var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                     if (lines.Length < 2 || !int.TryParse(lines[0], out var count) || count <= 0)
@@ -492,7 +492,7 @@ public sealed class RemoteServerHost
                     latitude.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + ",4326";
                 var url = "https://uldk.gugik.gov.pl/?request=GetParcelByXY&xy=" +
                     Uri.EscapeDataString(xy) +
-                    "&result=id,voivodeship,county,commune,region,parcel,geom_wkt&srid=2180";
+                    "&result=id,voivodeship,county,commune,region,parcel,geom_wkt&srid=4326";
                 var body = await GeoportalHttp.GetStringAsync(url).ConfigureAwait(false);
                 var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                 if (lines.Length < 2 || !int.TryParse(lines[0], out var count) || count <= 0)
@@ -529,7 +529,7 @@ public sealed class RemoteServerHost
                 if (ids.Length < 2 || ids.Length > 10 || ids.Any(x => x.Length > 100))
                     throw new ArgumentException("Łączenie wymaga od 2 do 10 identyfikatorów działek.");
                 var url = "https://uldk.gugik.gov.pl/?request=GetAggregateArea&id=" +
-                    Uri.EscapeDataString(string.Join(",", ids)) + "&result=geom_wkt&srid=2180";
+                    Uri.EscapeDataString(string.Join(",", ids)) + "&result=geom_wkt&srid=4326";
                 var body = await GeoportalHttp.GetStringAsync(url).ConfigureAwait(false);
                 var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                 if (lines.Length < 2 || lines[0] != "0")
