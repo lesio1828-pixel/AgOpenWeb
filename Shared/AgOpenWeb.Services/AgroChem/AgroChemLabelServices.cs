@@ -201,7 +201,7 @@ public static class AgroChemLabelValidationService
     {
         ArgumentNullException.ThrowIfNull(request);
         var issues = new List<AgroChemLabelValidationIssue>();
-        void Add(string code, string message) => issues.Add(new(code, message, true));
+        void Add(string code, string message, bool blocking = true) => issues.Add(new(code, message, blocking));
         bool Same(string a, string b) => !string.IsNullOrWhiteSpace(a) && !string.IsNullOrWhiteSpace(b) &&
             string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
         if (use is null)
@@ -225,10 +225,16 @@ public static class AgroChemLabelValidationService
         if (previous.Count > 0 && request.ApplicationDate < previous.Max().AddDays(use.MinimumIntervalDays))
             Add("INTERVAL", "Nie zachowano minimalnego odstępu między zabiegami.");
         if (request.PlannedHarvestDate is null)
-            Add("HARVEST_DATE_MISSING", "Brak planowanej daty zbioru — nie można sprawdzić karencji.");
+            Add("HARVEST_DATE_MISSING",
+                $"Nie podano daty zbioru. Karencja wynosi {use.PreHarvestIntervalDays} dni; najwcześniejszy bezpieczny zbiór: {request.ApplicationDate.AddDays(use.PreHarvestIntervalDays):yyyy-MM-dd}.",
+                blocking: false);
         else if (request.PlannedHarvestDate.Value < request.ApplicationDate.AddDays(use.PreHarvestIntervalDays))
             Add("PRE_HARVEST_INTERVAL", "Planowany zbiór przypada przed upływem okresu karencji.");
-        return new(issues.Count == 0 ? "RULES_MATCH_LABEL_DATA" : "NOT_VERIFIED", issues,
+        var hasBlockingIssues = issues.Any(x => x.IsBlocking);
+        var status = hasBlockingIssues ? "NOT_VERIFIED"
+            : issues.Count > 0 ? "PARTIALLY_VERIFIED"
+            : "RULES_MATCH_LABEL_DATA";
+        return new(status, issues,
             use.SourceTitle, use.SourceUrl, use.SourceRetrievedOn, use.LabelVersion);
     }
 }
