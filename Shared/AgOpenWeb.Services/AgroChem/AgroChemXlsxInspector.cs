@@ -20,6 +20,10 @@ public static class AgroChemXlsxInspector
         try
         {
             using var archive = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
+            // Reject ZIP bombs and oversized workbook parts before XML parsing.
+            if (archive.Entries.Count > 256 || archive.Entries.Sum(entry => entry.Length) > 30L * 1024 * 1024
+                || archive.Entries.Any(entry => entry.Length > 20L * 1024 * 1024))
+            { result.Errors.Add("Rozpakowany skoroszyt przekracza bezpieczny limit 30 MB."); return result; }
             var workbookEntry = archive.GetEntry("xl/workbook.xml");
             var relsEntry = archive.GetEntry("xl/_rels/workbook.xml.rels");
             if (workbookEntry is null || relsEntry is null)
