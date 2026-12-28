@@ -39,7 +39,7 @@ public sealed class RemoteServerHost
     private static HttpClient CreateNominatimClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("AgOpenWeb/1.0 (Geoportal locality search)");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("AgOpenWeb/1.0 (+https://github.com/lesio1828-pixel/AgOpenWeb)");
         client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("pl-PL,pl;q=0.9");
         return client;
     }
