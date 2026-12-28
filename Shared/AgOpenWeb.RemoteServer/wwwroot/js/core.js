@@ -328,7 +328,7 @@ function applyGeoportalCenter(lat, lon) {
 window.geoportalCenterAt = function (latitude, longitude) {
   if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
       || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return false;
-  if (originLat === 0 && originLon === 0) {
+  if (!Number.isFinite(originLat) || !Number.isFinite(originLon) || (originLat === 0 && originLon === 0)) {
     _geoportalPendingCenter = { latitude, longitude };
     originLat = latitude; originLon = longitude;
     camE = 0; camN = 0;
