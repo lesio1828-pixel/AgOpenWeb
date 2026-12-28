@@ -192,32 +192,43 @@
   });
   geoSaveBoundary?.addEventListener('click', e => {
     e.stopPropagation();
-    if (!geoportalAggregateWkt || !geoportalAggregateWkt.trim().toUpperCase().startsWith('POLYGON')) return;
+    const wkt = (geoportalAggregateWkt || '').trim();
+    if (!/^POLYGON\\s*\\(/i.test(wkt) || !wkt.endsWith(')')) {
+      geoAggregateStatus.textContent = 'Brak poprawnej geometrii POLYGON. Wygeneruj połączony obrys ponownie.';
+      return;
+    }
     if (!iHoldControl) {
       geoAggregateStatus.textContent = 'Przejmij sterowanie AgOpenWeb, aby zapisać granicę pola.';
       return;
     }
-    if (typeof scene === 'undefined' || !scene?.hasField) {
+    if (!scene?.hasField) {
       geoAggregateStatus.textContent = 'Najpierw otwórz pole w AgOpenWeb.';
       return;
     }
-    // A POLYGON may contain an outer ring followed by interior rings (holes).
-    // Preserve those holes as inner boundaries instead of silently discarding them.
-    const matches = [...geoportalAggregateWkt.matchAll(/\(([^()]+)\)/g)];
+    // Preserve interior rings as inner boundaries. Reject open, malformed or degenerate rings.
+    const matches = [...wkt.matchAll(/\\(([^()]+)\\)/g)];
     const rings = matches.map(match => {
       const points = [];
       for (const pair of match[1].split(',')) {
-        const xy = pair.trim().split(/\s+/).map(Number);
-        if (xy.length < 2 || !Number.isFinite(xy[0]) || !Number.isFinite(xy[1])
+        const xy = pair.trim().split(/\\s+/).map(Number);
+        if (xy.length !== 2 || !Number.isFinite(xy[0]) || !Number.isFinite(xy[1])
             || Math.abs(xy[0]) > 180 || Math.abs(xy[1]) > 90) return null;
         const east = lonToE(xy[0]), north = latToN(xy[1]);
         if (!Number.isFinite(east) || !Number.isFinite(north)) return null;
         points.push({ e: east, n: north });
       }
-      return points.length >= 4 ? points : null;
+      if (points.length < 4) return null;
+      const first = points[0], last = points[points.length - 1];
+      if (Math.hypot(first.e - last.e, first.n - last.n) > 0.01) return null;
+      const distinct = new Set(points.slice(0, -1).map(p => p.e.toFixed(3) + ',' + p.n.toFixed(3)));
+      if (distinct.size < 3) return null;
+      let twiceArea = 0;
+      for (let i = 0; i + 1 < points.length; i++)
+        twiceArea += points[i].e * points[i + 1].n - points[i + 1].e * points[i].n;
+      return Math.abs(twiceArea) > 0.02 ? points : null;
     });
     if (!rings.length || rings.some(ring => !ring)) {
-      geoAggregateStatus.textContent = 'Nieprawidłowa geometria WKT. Granica nie została zapisana.';
+      geoAggregateStatus.textContent = 'Geometria WKT jest niepoprawna: pierścienie muszą być zamknięte i mieć co najmniej trzy różne punkty. Granica nie została zapisana.';
       return;
     }
     const sendRing = (ring, obstacle) => {
