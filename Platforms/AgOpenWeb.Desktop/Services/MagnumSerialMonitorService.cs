@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.IO.Ports;
 using System.Linq;
 using System.Threading;
@@ -38,7 +39,8 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
     {
         _store = store;
         _logger = logger;
-        _portName = NormalizePort(Environment.GetEnvironmentVariable("AGOPENWEB_MAGNUM_PORT"));
+        var configuredPort = NormalizePort(Environment.GetEnvironmentVariable("AGOPENWEB_MAGNUM_PORT"));
+        _portName = configuredPort ?? LoadPreferredPort();
     }
 
     public string? SelectedPort
@@ -84,6 +86,7 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
                 return true;
 
             _portName = normalized;
+            SavePreferredPort(normalized);
             _store.Clear();
             _activeConnection?.Cancel();
         }
@@ -93,6 +96,38 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
 
     private static string? NormalizePort(string? portName) =>
         string.IsNullOrWhiteSpace(portName) ? null : portName.Trim();
+
+    private static string PortSettingsPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "AgOpenWeb", "MagnumMonitorPort.txt");
+
+    private string? LoadPreferredPort()
+    {
+        try { return File.Exists(PortSettingsPath) ? NormalizePort(File.ReadAllText(PortSettingsPath)) : null; }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Unable to load the preferred Magnum Monitor port.");
+            return null;
+        }
+    }
+
+    private void SavePreferredPort(string? portName)
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(PortSettingsPath);
+            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            if (portName is null)
+            {
+                if (File.Exists(PortSettingsPath)) File.Delete(PortSettingsPath);
+            }
+            else File.WriteAllText(PortSettingsPath, portName);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Unable to save the preferred Magnum Monitor port.");
+        }
+    }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
