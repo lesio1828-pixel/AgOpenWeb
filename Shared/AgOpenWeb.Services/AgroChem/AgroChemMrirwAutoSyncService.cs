@@ -10,7 +10,7 @@ namespace AgOpenWeb.Services.AgroChem;
 /// <summary>Downloads the official MRiRW use-search workbook and replaces only the reference-use catalogue.</summary>
 public sealed class AgroChemMrirwAutoSyncService
 {
-    private const string LandingPage = AgroChemMrirwUseImporter.SourceUrl;
+    private const string LandingPage = "https://www.gov.pl/web/rolnictwo/wyszukiwarka-srodkow-ochrony-roslin.";
     private const long MaximumDownloadBytes = 25L * 1024 * 1024;
     private static readonly HttpClient Client = CreateClient();
     private readonly AgroChemMrirwUseStore _store;
