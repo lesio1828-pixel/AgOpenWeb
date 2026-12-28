@@ -33,6 +33,7 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
     private string? _portName;
     private CancellationTokenSource? _activeConnection;
     private bool _handshakeComplete;
+    private string? _lastError;
 
     public MagnumSerialMonitorService(
         MagnumTelemetryStore store,
@@ -52,6 +53,11 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
     public bool IsConnected
     {
         get { lock (_sync) return _handshakeComplete; }
+    }
+
+    public string? LastError
+    {
+        get { lock (_sync) return _lastError; }
     }
 
     public IReadOnlyList<string> GetAvailablePorts()
@@ -93,6 +99,7 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
 
             _portName = normalized;
             _handshakeComplete = false;
+            _lastError = null;
             SavePreferredPort(normalized);
             _store.Clear();
             _activeConnection?.Cancel();
@@ -170,6 +177,7 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
             }
             catch (Exception ex)
             {
+                lock (_sync) _lastError = ex.Message;
                 _logger.LogWarning(ex, "Magnum Monitor connection on {Port} failed; retrying in {Delay}.",
                     portName, ReconnectDelay);
             }
@@ -230,7 +238,11 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
                 message.Device == "magnum-monitor" && message.Protocol == 1)
             {
                 handshakeCompleted = true;
-                lock (_sync) _handshakeComplete = true;
+                lock (_sync)
+                {
+                    _handshakeComplete = true;
+                    _lastError = null;
+                }
                 _logger.LogInformation("Magnum Monitor handshake completed on {Port}.", portName);
                 break;
             }
