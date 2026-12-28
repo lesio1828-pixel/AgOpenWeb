@@ -67,6 +67,51 @@
       link.className = 'mag-link offline';
     }
   }
+
+  async function refreshAgroCatalog() {
+    try {
+      const response = await fetch('/api/agrochem/catalog', { cache: 'no-store' });
+      const data = await response.json();
+      document.getElementById('ag-catalog-status').textContent = 'Baza etykiet: ' + data.count + ' rekordów';
+    } catch { document.getElementById('ag-catalog-status').textContent = 'Nie można odczytać bazy etykiet.'; }
+  }
+  document.getElementById('ag-label-file')?.addEventListener('change', async event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const status = document.getElementById('ag-catalog-status');
+    status.textContent = 'Importuję i sprawdzam plik CSV…';
+    try {
+      const response = await fetch('/api/agrochem/import-labels', { method: 'POST', headers: { 'Content-Type': 'text/csv; charset=utf-8' }, body: await file.text() });
+      const data = await response.json();
+      if (!response.ok || !data.imported) throw new Error((data.errors || []).join(' | ') || 'Import odrzucony');
+      status.textContent = 'Zaimportowano ' + data.count + ' zweryfikowanych rekordów.';
+      await refreshAgroCatalog();
+    } catch (error) { status.textContent = 'Import odrzucony: ' + error.message; }
+    event.target.value = '';
+  });
+  document.getElementById('ag-validate')?.addEventListener('click', async () => {
+    const result = document.getElementById('ag-result');
+    const number = id => Number(document.getElementById(id).value);
+    const bbchText = document.getElementById('ag-bbch').value.trim();
+    const request = {
+      productName: document.getElementById('ag-product').value.trim(),
+      crop: document.getElementById('ag-crop').value,
+      target: document.getElementById('ag-target').value.trim(),
+      doseUnit: document.getElementById('ag-unit').value,
+      dosePerHa: number('ag-dose'),
+      applicationDate: new Date().toISOString().slice(0, 10),
+      bbch: bbchText ? Number(bbchText) : null,
+      previousApplications: []
+    };
+    result.textContent = 'Sprawdzam dane etykiety…';
+    try {
+      const response = await fetch('/api/agrochem/validate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Błąd kontroli');
+      result.textContent = 'Status: ' + data.status + (data.issues?.length ? '\n' + data.issues.map(x => '• ' + x.message).join('\n') : '\nDane wejściowe odpowiadają zaimportowanemu rekordowi. Sprawdź również oryginalną etykietę.') + (data.sourceTitle ? '\nŹródło: ' + data.sourceTitle + ' (' + data.labelVersion + ', pobrano ' + data.sourceRetrievedOn + ')' : '');
+    } catch (error) { result.textContent = 'Kontrola nieudana: ' + error.message; }
+  });
+  refreshAgroCatalog();
   refresh();
   setInterval(refresh, 1000);
 })();
