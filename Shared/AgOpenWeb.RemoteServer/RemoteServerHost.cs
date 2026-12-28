@@ -934,8 +934,7 @@ public sealed class RemoteServerHost
                 };
                 return SimpleWebServer.Response.Text(JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
             }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException
-                or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or FormatException)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 lock (_mrirwSyncGate)
                 {
