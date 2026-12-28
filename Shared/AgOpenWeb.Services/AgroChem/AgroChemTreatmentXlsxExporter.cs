@@ -54,12 +54,14 @@ public static class AgroChemTreatmentXlsxExporter
     {
         var rows = new List<object?[]>
         {
-            ["Data zabiegu", "Pole", "Działki Geoportalu", "Uprawa", "Preparat", "Agrofag / cel", "BBCH", "Powierzchnia ha", "Metoda pomiaru", "Kontrola etykiety"]
+            ["Data zabiegu", "Pole", "Działki Geoportalu", "Uprawa", "Preparat", "Agrofag / cel", "BBCH", "Powierzchnia ha", "Metoda pomiaru", "Kontrola etykiety", "Historia wcześniejszych zabiegów kompletna", "Dodatkowe wcześniejsze daty"]
         };
         foreach (var r in records.OrderBy(x => x.AppliedAt))
             rows.Add([r.AppliedAt.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),
                 r.FieldName, string.Join(", ", r.GeoportalParcelIds ?? Array.Empty<string>()), r.Crop, r.Product,
-                r.Target, r.Bbch, r.AreaHa, r.AreaMeasurementMethod, r.LabelVerification]);
+                r.Target, r.Bbch, r.AreaHa, r.AreaMeasurementMethod, r.LabelVerification,
+                r.ApplicationHistoryComplete ? "TAK" : "NIE",
+                string.Join(", ", r.AdditionalPreviousApplications ?? Array.Empty<DateOnly>())]);
         return rows;
     }
 
@@ -67,12 +69,12 @@ public static class AgroChemTreatmentXlsxExporter
     {
         var rows = new List<object?[]>
         {
-            ["Data zabiegu", "Pole", "Preparat", "Dawka/ha", "Jednostka", "Woda l/ha", "Łączna ilość preparatu", "Łączna ilość wody l", "Szerokość robocza m", "Pokrycie GPS ha", "Start rejestracji GPS", "Koniec rejestracji GPS", "Metoda pokrycia"]
+            ["Data zabiegu", "Pole", "Preparat", "Dawka/ha", "Jednostka", "Woda l/ha", "Łączna ilość preparatu", "Łączna ilość wody l", "Szerokość robocza m", "Pokrycie GPS m²", "Pokrycie GPS ha", "Start rejestracji GPS", "Koniec rejestracji GPS", "Metoda pokrycia"]
         };
         foreach (var r in records.OrderBy(x => x.AppliedAt))
             rows.Add([r.AppliedAt.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),
                 r.FieldName, r.Product, r.DosePerHa, r.DoseUnit, r.WaterPerHa, r.TotalProduct, r.TotalWaterLitres,
-                r.EffectiveSprayWidthMetres, r.CoverageAreaHa,
+                r.EffectiveSprayWidthMetres, r.CoverageAreaSqM, r.CoverageAreaHa,
                 r.CoverageStartedAt?.ToString("O", CultureInfo.InvariantCulture),
                 r.CoverageEndedAt?.ToString("O", CultureInfo.InvariantCulture), r.CoverageMeasurementMethod]);
         return rows;
