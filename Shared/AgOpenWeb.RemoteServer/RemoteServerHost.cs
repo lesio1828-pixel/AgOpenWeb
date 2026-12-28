@@ -20,6 +20,8 @@ using SkiaSharp;
 using AgOpenWeb.Models.State;
 using AgOpenWeb.Services;
 using AgOpenWeb.Services.Interfaces;
+using AgOpenWeb.Services.Magnum;
+using System.Text.Json;
 
 namespace AgOpenWeb.RemoteServer;
 
@@ -352,7 +354,7 @@ public sealed class RemoteServerHost
         ISmartWasCalibrationService smartWas, IUdpCommunicationService udp,
         INtripProfileService ntripProfiles, IFieldService fields, ISettingsService settings,
         IVehicleProfileService vehicleProfiles, IPersistentStateService persist,
-        INtripClientService? ntrip = null, int port = 5174)
+        INtripClientService? ntrip = null, int port = 5174, MagnumTelemetryStore? magnumTelemetry = null)
     {
         Port = port;
 
@@ -425,6 +427,14 @@ public sealed class RemoteServerHost
         // stale copy in the WebView's HTTP cache silently runs old code after an app update.
         // Force a fresh fetch every load.
         var noStore = new[] { ("Cache-Control", "no-store") };
+        server.MapGet("/api/magnum", () =>
+        {
+            var latest = magnumTelemetry?.Latest;
+            var history = magnumTelemetry?.GetHistory() ?? Array.Empty<AgOpenWeb.Models.Magnum.MagnumTelemetry>();
+            var connected = latest is not null && DateTimeOffset.UtcNow - latest.ReceivedAtUtc <= TimeSpan.FromSeconds(5);
+            var payload = new { connected, latest, history };
+            return SimpleWebServer.Response.Text(JsonSerializer.Serialize(payload), "application/json", noStore);
+        });
         server.MapGet("/", () => SimpleWebServer.Response.Text(ReadAsset("index.html"), "text/html", noStore));
         server.MapGet("/transport.js", () => SimpleWebServer.Response.Text(ReadAsset("transport.js"), "text/javascript", noStore));
         // The client's scripts and styles, one file per feature (Docs/WEB_CLIENT.md).
