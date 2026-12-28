@@ -12,7 +12,7 @@ public static class AgroChemGpsOverlapAnalyzer
     private const double MinimumLongitudinalOverlapMetres = 15.0;
     private const double MaximumDirectionDifferenceDegrees = 10.0;
     private const double MinimumPossibleOverlapWidthMetres = 0.5;
-    private const int MaximumTrackPoints = 20_000;
+    private const int MaximumTrackPoints = 10_000;
     private const int MaximumChunks = 2_500;
     private const int MaximumReturnedPairs = 2_000;
 
