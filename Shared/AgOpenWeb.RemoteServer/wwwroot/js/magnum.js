@@ -1,4 +1,4 @@
-// Magnum Monitor — read-only live view of the local USB adapter.
+// Magnum Monitor — local USB adapter control and read-only live telemetry.
 (() => {
   const panel = document.getElementById('magnum-panel');
   const open = document.getElementById('ln-modules');
