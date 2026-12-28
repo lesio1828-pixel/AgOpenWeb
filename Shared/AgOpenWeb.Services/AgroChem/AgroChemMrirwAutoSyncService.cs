@@ -28,8 +28,8 @@ public sealed class AgroChemMrirwAutoSyncService
         IProgress<AgroChemMrirwSyncProgress>? progress = null, CancellationToken cancellationToken = default)
     {
         progress?.Report(new("Łączenie ze stronami MRiRW…"));
-        var useHtml = await RetryAsync(() => Client.GetStringAsync(UsePage, cancellationToken), cancellationToken);
-        var registerHtml = await RetryAsync(() => Client.GetStringAsync(RegisterPage, cancellationToken), cancellationToken);
+        var useHtml = await RetryAsync(() => Client.GetStringAsync(UsePage, cancellationToken), cancellationToken).ConfigureAwait(false);
+        var registerHtml = await RetryAsync(() => Client.GetStringAsync(RegisterPage, cancellationToken), cancellationToken).ConfigureAwait(false);
 
         progress?.Report(new("Odnajduję trzy oficjalne załączniki MRiRW…"));
         var useUri = FindAttachmentUrl(useHtml, UsePage, ".xlsx", "Rejestr_zastosowanie");
@@ -37,9 +37,9 @@ public sealed class AgroChemMrirwAutoSyncService
         var labelsUri = FindAttachmentUrl(registerHtml, RegisterPage, ".zip", "etykiety");
 
         // Download sequentially: the official labels archive can exceed 35 MB.
-        var useBytes = await DownloadAsync(useUri, "Baza zastosowań MRiRW", progress, cancellationToken);
-        var registerBytes = await DownloadAsync(registerUri, "Rejestr środków MRiRW", progress, cancellationToken);
-        var labelsBytes = await DownloadAsync(labelsUri, "Archiwum etykiet i decyzji MRiRW", progress, cancellationToken);
+        var useBytes = await DownloadAsync(useUri, "Baza zastosowań MRiRW", progress, cancellationToken).ConfigureAwait(false);
+        var registerBytes = await DownloadAsync(registerUri, "Rejestr środków MRiRW", progress, cancellationToken).ConfigureAwait(false);
+        var labelsBytes = await DownloadAsync(labelsUri, "Archiwum etykiet i decyzji MRiRW", progress, cancellationToken).ConfigureAwait(false);
         progress?.Report(new("Odczytuję rejestr i zapisuję oryginalne pakiety MRiRW…"));
 
         var retrievedOn = DateOnly.FromDateTime(DateTime.Now);
