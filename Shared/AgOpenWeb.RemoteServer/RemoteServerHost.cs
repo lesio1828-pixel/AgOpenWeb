@@ -32,6 +32,17 @@ namespace AgOpenWeb.RemoteServer;
 public sealed class RemoteServerHost
 {
     private static readonly HttpClient GeoportalHttp = new() { Timeout = TimeSpan.FromSeconds(20) };
+    private static readonly HttpClient NominatimHttp = CreateNominatimClient();
+    private static readonly SemaphoreSlim NominatimGate = new(1, 1);
+    private static DateTimeOffset _lastNominatimRequestUtc = DateTimeOffset.MinValue;
+
+    private static HttpClient CreateNominatimClient()
+    {
+        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("AgOpenWeb/1.0 (Geoportal locality search)");
+        client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("pl-PL,pl;q=0.9");
+        return client;
+    }
     private SimpleWebServer? _server;
     private readonly AgroChemMrirwUseStore _mrirwUseStore = new();
     private readonly AgroChemLabelArchiveService _labelArchive = new();
@@ -446,6 +457,58 @@ public sealed class RemoteServerHost
         // stale copy in the WebView's HTTP cache silently runs old code after an app update.
         // Force a fresh fetch every load.
         var noStore = new[] { ("Cache-Control", "no-store") };
+        server.MapPost("/api/geoportal/location", 4 * 1024, async req =>
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(req.Body);
+                if (!document.RootElement.TryGetProperty("locality", out var localityElement)
+                    || localityElement.ValueKind != JsonValueKind.String)
+                    throw new ArgumentException("Wpisz nazwę miejscowości.");
+                var locality = localityElement.GetString()?.Trim() ?? "";
+                if (locality.Length < 2 || locality.Length > 120)
+                    throw new ArgumentException("Nazwa miejscowości musi mieć od 2 do 120 znaków.");
+
+                await NominatimGate.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    var wait = TimeSpan.FromSeconds(1) - (DateTimeOffset.UtcNow - _lastNominatimRequestUtc);
+                    if (wait > TimeSpan.Zero) await Task.Delay(wait).ConfigureAwait(false);
+                    _lastNominatimRequestUtc = DateTimeOffset.UtcNow;
+                    var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&country=Poland&q="
+                        + Uri.EscapeDataString(locality);
+                    using var response = await NominatimHttp.GetAsync(url).ConfigureAwait(false);
+                    response.EnsureSuccessStatusCode();
+                    var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    using var result = JsonDocument.Parse(body);
+                    if (result.RootElement.ValueKind != JsonValueKind.Array || result.RootElement.GetArrayLength() == 0)
+                        throw new InvalidOperationException("Nie znaleziono miejscowości w Polsce. Sprawdź pisownię.");
+                    var item = result.RootElement[0];
+                    var latText = item.TryGetProperty("lat", out var latElement) ? latElement.GetString() : null;
+                    var lonText = item.TryGetProperty("lon", out var lonElement) ? lonElement.GetString() : null;
+                    if (!double.TryParse(latText, NumberStyles.Float, CultureInfo.InvariantCulture, out var latitude)
+                        || !double.TryParse(lonText, NumberStyles.Float, CultureInfo.InvariantCulture, out var longitude)
+                        || !double.IsFinite(latitude) || !double.IsFinite(longitude)
+                        || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)
+                        throw new InvalidOperationException("Wyszukiwarka miejscowości zwróciła nieprawidłowe współrzędne.");
+                    var displayName = item.TryGetProperty("display_name", out var nameElement)
+                        ? nameElement.GetString() ?? locality : locality;
+                    return SimpleWebServer.Response.Text(JsonSerializer.Serialize(new
+                    {
+                        latitude, longitude, displayName,
+                        attribution = "Dane geokodowania: OpenStreetMap / Nominatim"
+                    }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
+                }
+                finally { NominatimGate.Release(); }
+            }
+            catch (Exception ex) when (ex is ArgumentException or JsonException or HttpRequestException
+                or TaskCanceledException or InvalidOperationException or FormatException)
+            {
+                var error = new { error = ex is TaskCanceledException ? "Przekroczono czas wyszukiwania miejscowości." : ex.Message };
+                return new SimpleWebServer.Response(400, "application/json",
+                    System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore);
+            }
+        });
         server.MapPost("/api/geoportal/lookup", 8 * 1024, async req =>
         {
             try
