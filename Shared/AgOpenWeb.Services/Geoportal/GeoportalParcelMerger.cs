@@ -1,4 +1,6 @@
-using NetTopologySuite.Geometries;
+using NtsGeometry = NetTopologySuite.Geometries.Geometry;
+using NetTopologySuite.Geometries.MultiPolygon;
+using NetTopologySuite.Geometries.Polygon;
 using NetTopologySuite.IO;
 
 namespace AgOpenWeb.Services.Geoportal;
@@ -12,7 +14,7 @@ public static class GeoportalParcelMerger
     {
         ArgumentNullException.ThrowIfNull(parcelWkts);
         var reader = new WKTReader();
-        Geometry? merged = null;
+        NtsGeometry? merged = null;
         var parcelCount = 0;
         var totalWktCharacters = 0;
 
@@ -31,17 +33,17 @@ public static class GeoportalParcelMerger
                 wkt = wkt[(separator + 1)..].Trim();
             }
 
-            Geometry parcel;
+            NtsGeometry parcel;
             try { parcel = reader.Read(wkt); }
             catch (ParseException ex) { throw new FormatException("ULDK zwrócił nieprawidłowy WKT działki.", ex); }
 
             if (parcel.IsEmpty || !parcel.IsValid)
                 throw new FormatException("Jedna z działek ma pustą lub nieprawidłową geometrię.");
-            if (parcel is not Polygon && parcel is not MultiPolygon)
+            if (parcel is not NetTopologySuite.Geometries.Polygon && parcel is not NetTopologySuite.Geometries.MultiPolygon)
                 throw new FormatException("Działka nie jest geometrią poligonową.");
 
             try { merged = merged is null ? parcel : merged.Union(parcel); }
-            catch (TopologyException ex)
+            catch (NetTopologySuite.Geometries.TopologyException ex)
             {
                 throw new FormatException("Nie można bezpiecznie połączyć geometrii wskazanych działek.", ex);
             }
@@ -50,7 +52,7 @@ public static class GeoportalParcelMerger
 
         if (parcelCount == 0 || merged is null || merged.IsEmpty)
             throw new InvalidOperationException("Nie wybrano żadnej działki.");
-        if (merged is not Polygon boundary)
+        if (merged is not NetTopologySuite.Geometries.Polygon boundary)
             throw new InvalidOperationException(
                 "Zaznaczone działki nie tworzą jednego ciągłego obszaru. Wybierz działki stykające się granicami.");
         if (boundary.NumInteriorRings > 0)
