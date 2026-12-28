@@ -909,8 +909,9 @@
       const link = document.getElementById('mag-link');
       link.textContent = data.connected ? 'Adapter USB połączony'
         : data.serialConnected ? 'POŁĄCZONO — BRAK ŚWIEŻYCH DANYCH'
-          : (magSelectedPort ? 'Łączenie / oczekiwanie na dane z portu ' + magSelectedPort
-            : (t ? 'Brak świeżych danych z adaptera' : 'Wybierz port USB/COM, aby połączyć adapter.'));
+          : data.connectionError ? 'BŁĄD ADAPTERA: ' + data.connectionError
+            : (magSelectedPort ? 'Łączenie / oczekiwanie na dane z portu ' + magSelectedPort
+              : (t ? 'Brak świeżych danych z adaptera' : 'Wybierz port USB/COM, aby połączyć adapter.'));
       link.className = 'mag-link ' + (data.connected ? 'online' : 'offline');
       put('mag-rpm', data.connected ? t?.engineRpm : null);
       put('mag-engine', data.connected ? t?.engineTemperatureC : null, 1);
