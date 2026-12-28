@@ -635,6 +635,28 @@ public sealed class RemoteServerHost
                 return Task.FromResult(new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload)), noStore));
             }
         });
+        server.MapPost("/api/agrochem/inspect-mrirw-xlsx", 7 * 1024 * 1024, req =>
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(req.Body);
+                var root = document.RootElement;
+                if (!root.TryGetProperty("base64", out var encoded) || encoded.ValueKind != JsonValueKind.String)
+                    throw new ArgumentException("Brak zawartości pliku XLSX.");
+                var bytes = Convert.FromBase64String(encoded.GetString() ?? string.Empty);
+                if (bytes.Length == 0 || bytes.Length > 5 * 1024 * 1024)
+                    throw new ArgumentException("Plik XLSX musi mieć od 1 bajta do 5 MB.");
+                using var input = new MemoryStream(bytes, writable: false);
+                var preview = AgroChemXlsxInspector.Inspect(input, maxRows: 8, maxColumns: 20);
+                var payload = new { sheets = preview.Sheets.Select(sheet => new { name = sheet.Name, rows = sheet.Rows }), errors = preview.Errors, note = "Podgląd struktury pliku. To nie jest import ani potwierdzenie zgodności z etykietą." };
+                return Task.FromResult(SimpleWebServer.Response.Text(JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
+            }
+            catch (Exception ex) when (ex is ArgumentException or JsonException or InvalidDataException or FormatException)
+            {
+                var error = new { error = ex.Message };
+                return Task.FromResult(new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore));
+            }
+        });
         server.MapPost("/api/agrochem/import-labels", 4 * 1024 * 1024, req =>
         {
             try
