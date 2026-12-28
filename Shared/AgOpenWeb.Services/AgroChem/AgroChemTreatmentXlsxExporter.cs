@@ -58,7 +58,7 @@ public static class AgroChemTreatmentXlsxExporter
     {
         var rows = new List<object?[]>
         {
-            ["Data zabiegu", "Pole", "Działki Geoportalu", "Uprawa", "Preparat", "Agrofag / cel", "BBCH", "Powierzchnia ha", "Metoda pomiaru", "Kontrola etykiety", "Historia wcześniejszych zabiegów kompletna", "Dodatkowe wcześniejsze daty", "Ślad GPS kompletny"]
+            new object?[] { "Data zabiegu", "Pole", "Działki Geoportalu", "Uprawa", "Preparat", "Agrofag / cel", "BBCH", "Powierzchnia ha", "Metoda pomiaru", "Kontrola etykiety", "Historia wcześniejszych zabiegów kompletna", "Dodatkowe wcześniejsze daty", "Ślad GPS kompletny" }
         };
         foreach (var r in records.OrderBy(x => x.AppliedAt))
             rows.Add([r.AppliedAt.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),
@@ -74,7 +74,7 @@ public static class AgroChemTreatmentXlsxExporter
     {
         var rows = new List<object?[]>
         {
-            ["Data zabiegu", "Pole", "Preparat", "Dawka/ha", "Jednostka", "Woda l/ha", "Łączna ilość preparatu", "Łączna ilość wody l", "Szerokość robocza m", "Pokrycie GPS m²", "Pokrycie GPS ha", "Start rejestracji GPS", "Koniec rejestracji GPS", "Metoda pokrycia"]
+            new object?[] { "Data zabiegu", "Pole", "Preparat", "Dawka/ha", "Jednostka", "Woda l/ha", "Łączna ilość preparatu", "Łączna ilość wody l", "Szerokość robocza m", "Pokrycie GPS m²", "Pokrycie GPS ha", "Start rejestracji GPS", "Koniec rejestracji GPS", "Metoda pokrycia" }
         };
         foreach (var r in records.OrderBy(x => x.AppliedAt))
             rows.Add([r.AppliedAt.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),
@@ -89,7 +89,7 @@ public static class AgroChemTreatmentXlsxExporter
     {
         var rows = new List<object?[]>
         {
-            ["Data zabiegu", "Pole", "Preparat", "Easting lokalny m", "Northing lokalny m", "Nowy odcinek", "Ślad kompletny", "Typ danych"]
+            new object?[] { "Data zabiegu", "Pole", "Preparat", "Easting lokalny m", "Northing lokalny m", "Nowy odcinek", "Ślad kompletny", "Typ danych" }
         };
         foreach (var r in records.OrderBy(x => x.AppliedAt))
         {
