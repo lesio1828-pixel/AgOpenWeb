@@ -687,7 +687,7 @@
         : (data.ports || []).includes(magSelectedPort) ? magSelectedPort : '';
       magPortSelect.disabled = !data.available;
       magConnectButton.disabled = !data.available || (!magPortSelect.value && !magSelectedPort);
-      magConnectButton.textContent = magSelectedPort && magPortSelect.value === magSelectedPort
+      magConnectButton.textContent = magSelectedPort && (!magPortSelect.value || magPortSelect.value === magSelectedPort)
         ? 'Rozłącz' : 'Połącz';
       if (!data.available)
         magPortSelect.title = 'Wybór portu jest dostępny tylko w aplikacji desktopowej.';
@@ -700,7 +700,7 @@
   }
 
   async function changeMagnumConnection() {
-    const samePort = magSelectedPort && magPortSelect?.value === magSelectedPort;
+    const samePort = magSelectedPort && (!magPortSelect?.value || magPortSelect.value === magSelectedPort);
     const url = samePort ? '/api/magnum/disconnect' : '/api/magnum/connect';
     const options = samePort ? { method: 'POST' } : {
       method: 'POST',
