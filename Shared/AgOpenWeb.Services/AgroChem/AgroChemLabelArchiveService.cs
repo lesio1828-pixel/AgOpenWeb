@@ -81,6 +81,7 @@ public sealed class AgroChemLabelArchiveService
                     foreach (var entry in archive.Entries)
                     {
                         var name = Path.GetFileName(entry.Name);
+                        if (name.Length > 240) name = name[..240];
                         if (string.IsNullOrWhiteSpace(name)
                             || !name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
                             continue;
@@ -192,7 +193,10 @@ public sealed class AgroChemLabelArchiveService
 
     public IReadOnlyList<AgroChemLabelSearchResult> Search(string? query, int limit = 30)
     {
-        var terms = Normalize(query ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (query is { Length: > 256 })
+            throw new ArgumentException("Fraza wyszukiwania etykiet nie może przekraczać 256 znaków.", nameof(query));
+        var terms = Normalize(query ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(x => x.Length <= 80).Take(12).ToArray();
         if (terms.Length == 0) return [];
         lock (_gate)
         {
