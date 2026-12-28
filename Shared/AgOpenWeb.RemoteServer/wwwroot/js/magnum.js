@@ -166,8 +166,7 @@
     const parcelIds = document.getElementById('ag-parcels').value.split(',').map(x => x.trim()).filter(Boolean);
     if (parcelIds.length) {
       try {
-        const params = new URLSearchParams({ parcelIds: parcelIds.join(','), product: request.productName, crop: request.crop });
-        const historyResponse = await fetch('/api/agrochem/treatments/history?' + params.toString(), { cache: 'no-store' });
+        const historyResponse = await fetch('/api/agrochem/treatments/history', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parcelIds, product: request.productName, crop: request.crop }), cache: 'no-store' });
         if (!historyResponse.ok) throw new Error('HTTP ' + historyResponse.status);
         const history = await historyResponse.json();
         request.previousApplications = history.dates || [];
