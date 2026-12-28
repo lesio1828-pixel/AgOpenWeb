@@ -26,6 +26,7 @@ public static class AgroChemTreatmentXlsxExporter
                 "<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>" +
                 "<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>" +
                 "<Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>" +
+                "<Override PartName=\"/xl/worksheets/sheet3.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>" +
                 "</Types>");
             WriteText(archive, "_rels/.rels",
                 "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
@@ -37,15 +38,18 @@ public static class AgroChemTreatmentXlsxExporter
                 "<workbook xmlns=\"" + MainNs + "\" xmlns:r=\"" + RelNs + "\"><sheets>" +
                 "<sheet name=\"Zabiegi\" sheetId=\"1\" r:id=\"rId1\"/>" +
                 "<sheet name=\"Dawki i pokrycie\" sheetId=\"2\" r:id=\"rId2\"/>" +
+                "<sheet name=\"Ślad GPS\" sheetId=\"3\" r:id=\"rId3\"/>" +
                 "</sheets></workbook>");
             WriteText(archive, "xl/_rels/workbook.xml.rels",
                 "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
                 "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
                 "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>" +
                 "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/>" +
+                "<Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet3.xml\"/>" +
                 "</Relationships>");
             WriteSheet(archive, "xl/worksheets/sheet1.xml", BuildTreatmentRows(records));
             WriteSheet(archive, "xl/worksheets/sheet2.xml", BuildDoseRows(records));
+            WriteSheet(archive, "xl/worksheets/sheet3.xml", BuildGpsRows(records));
         }
         return output.ToArray();
     }
@@ -77,6 +81,23 @@ public static class AgroChemTreatmentXlsxExporter
                 r.EffectiveSprayWidthMetres, r.CoverageAreaSqM, r.CoverageAreaHa,
                 r.CoverageStartedAt?.ToString("O", CultureInfo.InvariantCulture),
                 r.CoverageEndedAt?.ToString("O", CultureInfo.InvariantCulture), r.CoverageMeasurementMethod]);
+        return rows;
+    }
+
+    private static List<object?[]> BuildGpsRows(IReadOnlyList<AgroChemTreatmentRecord> records)
+    {
+        var rows = new List<object?[]>
+        {
+            ["Data zabiegu", "Pole", "Preparat", "Easting lokalny m", "Northing lokalny m", "Nowy odcinek", "Typ danych"]
+        };
+        foreach (var r in records.OrderBy(x => x.AppliedAt))
+        {
+            foreach (var point in r.CoverageTrackPoints ?? Array.Empty<AgroChemGpsTrackPoint>())
+                rows.Add([r.AppliedAt.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),
+                    r.FieldName, r.Product, point.Easting, point.Northing,
+                    point.StartsNewSegment ? "TAK" : "NIE",
+                    "Ślad przejazdu GPS — nie potwierdza przepływu cieczy ani rzeczywistego pokrycia"]);
+        }
         return rows;
     }
 
