@@ -552,6 +552,7 @@ public sealed class RemoteServerHost
             {
                 connected,
                 serialConnected,
+                serverNowUtc = DateTimeOffset.UtcNow,
                 latest,
                 history,
                 engineHours = magnumTelemetry?.EngineHours ?? 0,
