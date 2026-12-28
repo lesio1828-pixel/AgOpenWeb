@@ -321,7 +321,8 @@
         coverageStartedAt: spraySession.startedAt,
         coverageEndedAt: spraySession.endedAt,
         coverageMeasurementMethod: 'AGOPENWEB_FIELD_COVERAGE_DELTA',
-        coverageTrackPoints: spraySession.trackPoints
+        coverageTrackPoints: spraySession.trackPoints,
+        coverageTrackPointsTruncated: !!spraySession.trackCaptureLimited
       } : {})
     };
     result.textContent = 'Zapisuję zabieg…';
