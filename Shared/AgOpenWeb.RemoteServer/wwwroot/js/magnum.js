@@ -8,6 +8,11 @@
   const message = document.getElementById('module-message');
   const agroPanel = document.getElementById('agrochem-panel');
   if (!panel || !open || !close) return;
+  const appliedDate = document.getElementById('ag-applied-date');
+  if (appliedDate && !appliedDate.value) {
+    const today = new Date();
+    appliedDate.value = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-');
+  }
   open.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = !modules.hidden; panel.hidden = true; if (geoPanel) endMapTap(); geoPanel.hidden = true; });
   modulesClose?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; });
   document.getElementById('module-magnum')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; agroPanel.hidden = true; if (geoPanel) geoPanel.hidden = true; panel.hidden = false; });
@@ -37,7 +42,7 @@
     if (!(area > 0 && dose > 0 && water > 0)) { result.textContent = 'Sprawdź powierzchnię, dawkę i ilość wody.'; return; }
     const now = new Date();
     const record = {
-      appliedAt: now.toISOString(),
+      appliedAt: (value('ag-applied-date') ? new Date(value('ag-applied-date') + 'T12:00:00').toISOString() : now.toISOString()),
       fieldName,
       geoportalParcelIds: value('ag-parcels').split(',').map(x => x.trim()).filter(Boolean),
       crop: value('ag-crop'),
@@ -359,22 +364,58 @@
       const records = await response.json();
       const status = document.getElementById('ag-treatment-status');
       if (status) status.textContent = 'Ewidencja zabiegów: ' + records.length + ' zapisanych';
+      const list = document.getElementById('ag-treatment-list');
+      if (list) {
+        list.replaceChildren();
+        for (const record of records.slice().reverse().slice(0, 8)) {
+          const item = document.createElement('article');
+          item.className = 'ag-treatment-item';
+          const title = document.createElement('strong');
+          title.textContent = [record.product, record.fieldName].filter(Boolean).join(' — ');
+          const detail = document.createElement('small');
+          const date = record.appliedAt ? new Date(record.appliedAt).toLocaleDateString() : '—';
+          detail.textContent = date + ' · ' + (record.crop || '—') + ' · ' + (record.areaHa ?? '—') + ' ha · ' + (record.dosePerHa ?? '—') + ' ' + (record.doseUnit || '');
+          const state = document.createElement('span');
+          state.textContent = 'Etykieta: ' + (record.labelVerification || 'NOT_VERIFIED');
+          item.append(title, detail, state);
+          list.append(item);
+        }
+        if (!records.length) {
+          const empty = document.createElement('small');
+          empty.textContent = 'Brak zapisanych zabiegów.';
+          list.append(empty);
+        }
+      }
     } catch (error) {
       const status = document.getElementById('ag-treatment-status');
       if (status) status.textContent = 'Nie można odczytać ewidencji: ' + error.message;
     }
   }
   refreshAgroTreatments();
+  let agroProductNames = [];
   async function refreshAgroProducts() {
     try {
       const response = await fetch('/api/agrochem/products', { cache: 'no-store' });
-      const names = await response.json();
-      const list = document.getElementById('ag-product-options');
-      list.replaceChildren(...names.map(name => { const option = document.createElement('option'); option.value = name; return option; }));
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      agroProductNames = await response.json();
+      updateAgroProductSuggestions();
     } catch { /* product entry remains available without suggestions */ }
   }
+  function updateAgroProductSuggestions() {
+    const input = document.getElementById('ag-product');
+    const list = document.getElementById('ag-product-options');
+    if (!input || !list) return;
+    const query = input.value.trim().toLocaleLowerCase('pl');
+    const matches = query.length
+      ? agroProductNames.filter(name => name.toLocaleLowerCase('pl').startsWith(query)).slice(0, 30)
+      : [];
+    list.replaceChildren(...matches.map(name => {
+      const option = document.createElement('option'); option.value = name; return option;
+    }));
+  }
   document.getElementById('ag-product')?.addEventListener('focus', refreshAgroProducts);
-  document.getElementById('ag-product')?.addEventListener('input', refreshAgroProducts);
+  document.getElementById('ag-product')?.addEventListener('input', updateAgroProductSuggestions);
+  document.getElementById('ag-import-labels')?.addEventListener('click', () => document.getElementById('ag-label-file')?.click());
   async function refreshAgroCatalog() {
     try {
       const response = await fetch('/api/agrochem/catalog', { cache: 'no-store' });
@@ -406,11 +447,11 @@
       target: document.getElementById('ag-target').value.trim(),
       doseUnit: document.getElementById('ag-unit').value,
       dosePerHa: number('ag-dose'),
-      applicationDate: (() => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); })(),
+      applicationDate: document.getElementById('ag-applied-date').value || new Date().toISOString().slice(0, 10),
       bbch: bbchText ? Number(bbchText) : null,
       previousApplications: [],
       applicationHistoryComplete: document.getElementById('ag-history-complete').checked,
-      plannedHarvestDate: document.getElementById('ag-harvest').value || null
+      plannedHarvestDate: null
     };
     const parcelIds = document.getElementById('ag-parcels').value.split(',').map(x => x.trim()).filter(Boolean);
     if (parcelIds.length) {
