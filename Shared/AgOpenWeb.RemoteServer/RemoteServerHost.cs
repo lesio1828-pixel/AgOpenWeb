@@ -34,6 +34,18 @@ public sealed class RemoteServerHost
     private SimpleWebServer? _server;
     private readonly AgroChemMrirwUseStore _mrirwUseStore = new();
     private readonly AgroChemLabelArchiveService _labelArchive = new();
+    private readonly object _mrirwSyncGate = new();
+    private bool _mrirwSyncRunning;
+    private string _mrirwSyncStage = "Nie rozpoczęto";
+    private long _mrirwSyncBytesReceived;
+    private long? _mrirwSyncTotalBytes;
+    private string? _mrirwSyncError;
+    private DateTimeOffset _mrirwSyncUpdatedAt = DateTimeOffset.MinValue;
+
+    private sealed class InlineProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
+    }
     private WebSocketHub? _ws;
     private MapBroadcaster? _broadcaster;
 
@@ -753,12 +765,55 @@ public sealed class RemoteServerHost
                 return SimpleWebServer.Response.NotFound;
             }
         });
+        server.MapGet("/api/agrochem/sync-mrirw-use/status", () =>
+        {
+            lock (_mrirwSyncGate)
+                return SimpleWebServer.Response.Text(JsonSerializer.Serialize(new
+                {
+                    running = _mrirwSyncRunning,
+                    stage = _mrirwSyncStage,
+                    bytesReceived = _mrirwSyncBytesReceived,
+                    totalBytes = _mrirwSyncTotalBytes,
+                    error = _mrirwSyncError,
+                    updatedAt = _mrirwSyncUpdatedAt
+                }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
+        });
         server.MapPost("/api/agrochem/sync-mrirw-use", 1024, async req =>
         {
+            lock (_mrirwSyncGate)
+            {
+                if (_mrirwSyncRunning)
+                    return new SimpleWebServer.Response(409, "application/json",
+                        System.Text.Encoding.UTF8.GetBytes("{\\"error\\":\\"Aktualizacja MRiRW już trwa.\\"}"), noStore);
+                _mrirwSyncRunning = true;
+                _mrirwSyncStage = "Rozpoczynam aktualizację MRiRW…";
+                _mrirwSyncBytesReceived = 0;
+                _mrirwSyncTotalBytes = null;
+                _mrirwSyncError = null;
+                _mrirwSyncUpdatedAt = DateTimeOffset.UtcNow;
+            }
+            var progress = new InlineProgress<AgroChemMrirwSyncProgress>(value =>
+            {
+                lock (_mrirwSyncGate)
+                {
+                    _mrirwSyncStage = value.Stage;
+                    _mrirwSyncBytesReceived = value.BytesReceived;
+                    _mrirwSyncTotalBytes = value.TotalBytes;
+                    _mrirwSyncUpdatedAt = DateTimeOffset.UtcNow;
+                }
+            });
             try
             {
                 var sync = new AgroChemMrirwAutoSyncService(_mrirwUseStore, _labelArchive);
-                var result = await sync.DownloadAndImportAsync().ConfigureAwait(false);
+                var result = await sync.DownloadAndImportAsync(progress).ConfigureAwait(false);
+                lock (_mrirwSyncGate)
+                {
+                    _mrirwSyncRunning = false;
+                    _mrirwSyncStage = "Aktualizacja MRiRW zakończona.";
+                    _mrirwSyncBytesReceived = result.UseWorkbookBytes + result.RegisterWorkbookBytes + result.LabelsArchiveBytes;
+                    _mrirwSyncTotalBytes = _mrirwSyncBytesReceived;
+                    _mrirwSyncUpdatedAt = DateTimeOffset.UtcNow;
+                }
                 var payload = new
                 {
                     imported = true,
@@ -783,8 +838,15 @@ public sealed class RemoteServerHost
                 return SimpleWebServer.Response.Text(JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException
-                or IOException or UnauthorizedAccessException or ArgumentException)
+                or IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or FormatException)
             {
+                lock (_mrirwSyncGate)
+                {
+                    _mrirwSyncRunning = false;
+                    _mrirwSyncStage = "Aktualizacja MRiRW nie powiodła się.";
+                    _mrirwSyncError = ex.Message;
+                    _mrirwSyncUpdatedAt = DateTimeOffset.UtcNow;
+                }
                 var error = new { imported = false, error = ex.Message };
                 return new SimpleWebServer.Response(502, "application/json",
                     System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore);
