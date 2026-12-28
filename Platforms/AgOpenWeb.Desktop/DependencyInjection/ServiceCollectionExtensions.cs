@@ -52,6 +52,7 @@ public static class ServiceCollectionExtensions
         // shared service code). The adapter stays dormant until AGOPENWEB_MAGNUM_PORT is set.
         services.AddSingleton<MagnumTelemetryStore>();
         services.AddSingleton<AgroChemLabelCatalog>();
+        services.AddSingleton<AgroChemTreatmentStore>();
         services.AddHostedService<MagnumSerialMonitorService>();
 
         services.AddSingleton<ILocalNetworkInfoProvider, SystemLocalNetworkInfoProvider>();
