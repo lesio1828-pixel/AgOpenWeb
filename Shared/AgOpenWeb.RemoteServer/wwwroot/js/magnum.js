@@ -671,16 +671,64 @@
     el.textContent = value == null ? '—' : (typeof value === 'number' ? value.toFixed(digits) : value);
   };
   function draw(history) {
-    const canvas = document.getElementById('mag-chart'), ctx = canvas.getContext('2d');
+    const canvas = document.getElementById('mag-chart');
+    const ctx = canvas.getContext('2d');
+    const samples = history || [];
+    const mode = document.getElementById('mag-chart-parameter')?.value || 'engine';
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const vals = (history || []).map(x => x.engineRpm).filter(x => Number.isFinite(x));
-    if (vals.length < 2) { ctx.fillStyle = '#aab4bf'; ctx.font = '14px system-ui'; ctx.fillText('Brak próbek do wykresu', 12, 28); return; }
-    const min = Math.min(0, ...vals), max = Math.max(1000, ...vals), pad = 12;
-    ctx.strokeStyle = '#667482'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(pad, pad); ctx.lineTo(pad, canvas.height-pad); ctx.lineTo(canvas.width-pad, canvas.height-pad); ctx.stroke();
-    ctx.strokeStyle = '#62c6a5'; ctx.lineWidth = 2; ctx.beginPath();
-    vals.forEach((v, i) => { const x = pad + i * (canvas.width - 2*pad) / (vals.length-1); const y = canvas.height-pad-(v-min)/(max-min)*(canvas.height-2*pad); if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); });
+    const pad = 22, width = canvas.width - 2 * pad, height = canvas.height - 2 * pad;
+    ctx.strokeStyle = '#667482';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(pad, pad);
+    ctx.lineTo(pad, canvas.height - pad);
+    ctx.lineTo(canvas.width - pad, canvas.height - pad);
     ctx.stroke();
+
+    const definitions = mode === 'engine'
+      ? [{ key: 'engineTemperatureC', label: 'Temp. silnika °C', color: '#f0a34a' }, { key: 'engineRpm', label: 'Obroty rpm', color: '#62c6e8' }]
+      : mode === 'voltage'
+        ? [{ key: 'batteryVoltage', label: 'Napięcie V', color: '#8fd18a' }]
+        : mode === 'fuel'
+          ? [{ key: 'fuelLevelPercent', label: 'Paliwo %', color: '#e5c65c' }]
+          : [{ key: 'transmissionTemperatureC', label: 'Temp. skrzyni °C', color: '#bd91e8' }];
+
+    let plotted = 0;
+    for (const definition of definitions) {
+      const points = samples.map((sample, index) => ({ index, value: sample[definition.key] }))
+        .filter(point => Number.isFinite(point.value));
+      if (points.length < 2) continue;
+      let min = Math.min(...points.map(point => point.value));
+      let max = Math.max(...points.map(point => point.value));
+      if (min === max) { min -= 1; max += 1; }
+      const margin = (max - min) * 0.08;
+      min -= margin; max += margin;
+      ctx.strokeStyle = definition.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      points.forEach((point, index) => {
+        const x = pad + point.index * width / Math.max(1, samples.length - 1);
+        const y = canvas.height - pad - (point.value - min) / (max - min) * height;
+        if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+      const legendX = pad + plotted * 170;
+      ctx.fillStyle = definition.color;
+      ctx.fillRect(legendX, 5, 12, 3);
+      ctx.font = '11px system-ui';
+      ctx.fillText(definition.label, legendX + 17, 11);
+      plotted++;
+    }
+    const status = document.getElementById('mag-chart-status');
+    if (status) status.textContent = plotted
+      ? 'Próbki w buforze: ' + samples.length + ' · wykres odświeżany na żywo.'
+      : 'Brak wystarczających próbek dla wybranego parametru.';
   }
+  document.getElementById('mag-chart-parameter')?.addEventListener('change', () => {
+    fetch('/api/magnum', { cache: 'no-store' }).then(response => response.ok ? response.json() : null)
+      .then(data => { if (data) draw(data.history); }).catch(() => {});
+  });
+
   async function refreshMagnumPorts() {
     if (!magPortSelect || !magConnectButton) return;
     try {
