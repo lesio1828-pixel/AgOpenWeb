@@ -546,10 +546,12 @@ public sealed class RemoteServerHost
         {
             var latest = magnumTelemetry?.Latest;
             var history = magnumTelemetry?.GetHistory() ?? Array.Empty<AgOpenWeb.Models.Magnum.MagnumTelemetry>();
-            var connected = latest is not null && DateTimeOffset.UtcNow - latest.ReceivedAtUtc <= TimeSpan.FromSeconds(5);
+            var connected = latest is not null && DateTimeOffset.UtcNow - latest.ReceivedAtUtc <= TimeSpan.FromSeconds(3);
+            var serialConnected = magnumSerialControl?.IsConnected ?? false;
             var payload = new
             {
                 connected,
+                serialConnected,
                 latest,
                 history,
                 engineHours = magnumTelemetry?.EngineHours ?? 0,
