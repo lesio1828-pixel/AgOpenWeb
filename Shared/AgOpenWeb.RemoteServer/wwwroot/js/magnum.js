@@ -27,6 +27,41 @@
       result.textContent = `Łączna ilość preparatu: ${x.totalProduct} ${x.doseUnit.replace('/ha','')}\nŁączna ilość wody: ${x.totalWaterLitres} l\nPowierzchnia: ${x.areaHa} ha\nKontrola etykiety: NIEPOTWIERDZONA`;
     } catch (error) { result.textContent = 'Nie udało się obliczyć: ' + error.message; }
   });
+  document.getElementById('ag-save-treatment')?.addEventListener('click', async () => {
+    const result = document.getElementById('ag-result');
+    const value = id => document.getElementById(id).value.trim();
+    const numeric = id => Number(value(id));
+    const area = numeric('ag-area'), dose = numeric('ag-dose'), water = numeric('ag-water');
+    const fieldName = value('ag-field');
+    if (!fieldName) { result.textContent = 'Podaj nazwę pola przed zapisaniem zabiegu.'; return; }
+    if (!(area > 0 && dose > 0 && water > 0)) { result.textContent = 'Sprawdź powierzchnię, dawkę i ilość wody.'; return; }
+    const now = new Date();
+    const record = {
+      appliedAt: now.toISOString(),
+      fieldName,
+      geoportalParcelIds: value('ag-parcels').split(',').map(x => x.trim()).filter(Boolean),
+      crop: value('ag-crop'),
+      product: value('ag-product'),
+      target: value('ag-target'),
+      bbch: value('ag-bbch') ? Number(value('ag-bbch')) : null,
+      areaHa: area,
+      dosePerHa: dose,
+      doseUnit: value('ag-unit'),
+      waterPerHa: water,
+      totalProduct: area * dose,
+      totalWaterLitres: area * water,
+      effectiveSprayWidthMetres: numeric('ag-width'),
+      areaMeasurementMethod: 'MANUAL_ENTRY',
+      labelVerification: 'NOT_VERIFIED'
+    };
+    result.textContent = 'Zapisuję zabieg…';
+    try {
+      const response = await fetch('/api/agrochem/treatments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(record) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Błąd zapisu');
+      result.textContent = 'Zabieg zapisany w ewidencji. Kontrola etykiety pozostaje NIEPOTWIERDZONA.';
+    } catch (error) { result.textContent = 'Nie udało się zapisać zabiegu: ' + error.message; }
+  });
   document.getElementById('module-geoportal')?.addEventListener('pointerdown', e => { e.stopPropagation(); message.textContent = 'Geoportal: następny etap obejmie wyszukiwanie działek, pobieranie granic i wybór działek na mapie.'; });
   close.addEventListener('pointerdown', e => { e.stopPropagation(); panel.hidden = true; });
   const put = (id, value, digits = 0) => {
