@@ -134,7 +134,11 @@ public sealed class AgroChemMrirwUseStore
         lock (_gate)
             return _records.Where(x => terms.All(term =>
                 Contains(x.ProductName, term) || Contains(x.AuthorizationNumber, term)
-                || Contains(x.ActiveSubstance, term) || Contains(x.Crop, term) || Contains(x.Target, term)))
+                || Contains(x.ActiveSubstance, term) || Contains(x.Crop, term) || Contains(x.Target, term)
+                || Contains(x.DoseText, term) || Contains(x.TimingText, term) || Contains(x.ProductType, term)
+                || Contains(x.CropGroup, term) || Contains(x.ApplicationMethod, term)
+                || Contains(x.TankMixText, term) || Contains(x.UserType, term)
+                || Contains(x.Microbial, term) || Contains(x.AerialUse, term)))
                 .Take(Math.Clamp(limit, 1, 200)).ToArray();
     }
     private static bool Contains(string? value, string term) =>
