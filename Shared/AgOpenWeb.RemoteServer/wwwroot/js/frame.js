@@ -12,6 +12,7 @@ function renderSkia(canvas, rp) {
   drawGroundTextureSk(canvas); // ground backdrop (under everything)
   drawSatelliteSk(canvas); // Bing aerial underlay while drawing a boundary on map
   drawImagerySk(canvas); // imagery overlays the ground where present
+  drawGeoportalParcelsSk(canvas); // selected cadastral boundaries from ULDK
   drawCoverageSk(canvas);
   drawCoverageEdgeSk(canvas); // crisp vector perimeter over the raster (server-fed)
   drawGridSk(canvas);
