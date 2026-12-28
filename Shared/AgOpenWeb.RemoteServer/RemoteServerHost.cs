@@ -547,8 +547,20 @@ public sealed class RemoteServerHost
             var latest = magnumTelemetry?.Latest;
             var history = magnumTelemetry?.GetHistory() ?? Array.Empty<AgOpenWeb.Models.Magnum.MagnumTelemetry>();
             var connected = latest is not null && DateTimeOffset.UtcNow - latest.ReceivedAtUtc <= TimeSpan.FromSeconds(5);
-            var payload = new { connected, latest, history };
+            var payload = new
+            {
+                connected,
+                latest,
+                history,
+                engineHours = magnumTelemetry?.EngineHours ?? 0,
+                persistenceError = magnumTelemetry?.PersistenceError
+            };
             return SimpleWebServer.Response.Text(JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
+        });
+        server.MapGet("/api/magnum/export", () =>
+        {
+            var csv = magnumTelemetry?.ExportCsv() ?? "timestamp_utc,rpm,engine_temp_c,battery_v,fuel_pct,oil_switch,transmission_temp_c" + Environment.NewLine;
+            return SimpleWebServer.Response.Text(csv, "text/csv; charset=utf-8", noStore);
         });
         server.MapGet("/api/magnum/ports", () =>
         {
