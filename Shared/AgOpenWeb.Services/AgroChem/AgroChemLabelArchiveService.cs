@@ -139,7 +139,7 @@ public sealed class AgroChemLabelArchiveService
                                 throw new InvalidDataException("Tekst całego archiwum przekracza limit 50 mln znaków.");
                             totalTextCharacters += extracted.Length;
 
-                            var id = Guid.NewGuid().ToString("N");
+                            var id = Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture);
                             var entryInfo = new AgroChemLabelPdfEntry(id, name, pageCount, extracted.Length);
                             File.WriteAllBytes(Path.Combine(pdfDirectory, id + ".pdf"), pdfBytes);
                             File.WriteAllText(Path.Combine(textDirectory, id + ".txt"), extracted, new UTF8Encoding(false));
