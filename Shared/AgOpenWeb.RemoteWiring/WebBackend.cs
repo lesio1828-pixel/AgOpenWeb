@@ -83,7 +83,7 @@ public sealed class WebBackend
             sp.GetRequiredService<ISettingsService>(),
             sp.GetRequiredService<IVehicleProfileService>(),
             sp.GetRequiredService<IPersistentStateService>(),
-            sp.GetService<INtripClientService>(), magnumTelemetry: sp.GetService<MagnumTelemetryStore>(), agroChemCatalog: sp.GetService<AgroChemLabelCatalog>(), agroChemTreatments: sp.GetService<AgroChemTreatmentStore>()).ConfigureAwait(false);
+            sp.GetService<INtripClientService>(), magnumTelemetry: sp.GetService<MagnumTelemetryStore>(), agroChemCatalog: sp.GetService<AgroChemLabelCatalog>(), agroChemTreatments: sp.GetService<AgroChemTreatmentStore>(), magnumSerialControl: sp.GetService<IMagnumSerialMonitorControl>()).ConfigureAwait(false);
 
         // Wire on the host loop so the command handler runs serialized with the render-pull /
         // status timers, exactly as the Avalonia UI thread did in the old windowed build.
