@@ -673,14 +673,14 @@
     const parcelIds = geoSelectedIds();
     if (parcelIds.length < 2) return;
     clearGeoportalAggregate();
-    geoAggregateStatus.textContent = 'Łączę geometrię w ULDK…';
+    geoAggregateStatus.textContent = 'Pobieram geometrię każdej działki z ULDK i łączę lokalnie…';
     try {
       const response = await fetch('/api/geoportal/aggregate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parcelIds }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Nie udało się połączyć geometrii');
       if (parcelIds.join('|') !== geoSelectedIds().join('|')) throw new Error('Zaznaczenie działek zmieniło się podczas łączenia. Powtórz operację.');
       const components = splitGeoportalPolygonComponents(data.geometryWkt);
-      if (!components.length) throw new Error('ULDK zwrócił geometrię, której nie można bezpiecznie podzielić na części POLYGON.');
+      if (!components.length) throw new Error('Wynik zawiera geometrię, której nie można bezpiecznie podzielić na części POLYGON.');
       geoportalComponents = components;
       geoComponentSelect.replaceChildren();
       if (components.length > 1) {
@@ -693,7 +693,7 @@
         geoComponentWrap.hidden = false;
         geoComponentSelect.value = '0';
         selectGeoportalComponent(0, false);
-        geoAggregateStatus.textContent = 'ULDK zwrócił MULTIPOLYGON z ' + components.length + ' oddzielnymi częściami. Wybierz część do podglądu i zapisu. Każdą część zapisuj jako osobne pole.';
+        geoAggregateStatus.textContent = 'Wynik zawiera MULTIPOLYGON z ' + components.length + ' oddzielnymi częściami. Wybierz część do podglądu i zapisu. Każdą część zapisuj jako osobne pole.';
       } else {
         geoComponentWrap.hidden = true;
         selectGeoportalComponent(0, false);
