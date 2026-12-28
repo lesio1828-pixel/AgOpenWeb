@@ -206,6 +206,29 @@
   document.getElementById('module-magnum')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; agroPanel.hidden = true; if (geoPanel) geoPanel.hidden = true; panel.hidden = false; refreshMagnumPorts(); });
   document.getElementById('module-agrochem')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; panel.hidden = true; if (geoPanel) geoPanel.hidden = true; agroPanel.hidden = false; });
   document.getElementById('agrochem-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); agroPanel.hidden = true; });
+  document.getElementById('ag-tankmix-validate')?.addEventListener('click', async () => {
+    const status = document.getElementById('ag-tankmix-result');
+    const products = document.getElementById('ag-tankmix-products').value
+      .split(/\\r?\\n/).map(x => x.trim()).filter(Boolean)
+      .map(productName => ({ productName }));
+    const request = {
+      products,
+      combinationEvidenceSource: document.getElementById('ag-tankmix-source').value.trim() || null,
+      evidenceReviewedByOperator: document.getElementById('ag-tankmix-reviewed').checked
+    };
+    status.textContent = 'Sprawdzam dane mieszaniny…';
+    try {
+      const response = await fetch('/api/agrochem/tank-mix/validate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request)
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Błąd kontroli mieszaniny');
+      status.textContent = data.status + ': ' + data.message +
+        (data.evidenceSource ? ' Źródło: ' + data.evidenceSource : '');
+    } catch (error) {
+      status.textContent = 'Nie udało się sprawdzić mieszaniny: ' + error.message;
+    }
+  });
   document.getElementById('ag-calculate')?.addEventListener('click', async () => {
     const result = document.getElementById('ag-result');
     const number = id => Number(document.getElementById(id).value);
