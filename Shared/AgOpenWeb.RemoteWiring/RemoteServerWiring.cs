@@ -490,10 +490,12 @@ public static partial class RemoteServerWiring
                                     // The aerial is the field's, for its outer boundary: an
                                     // obstacle leaves it as it is. Only capture imagery after the
                                     // view model confirms that the boundary was actually saved.
-                                    if (saved && !obstacle)
+                                    if (saved)
                                     {
-                                        server.ShowToast("Granica pola została zapisana.");
-                                        CaptureBoundaryImagery(bmp);
+                                        server.ShowToast(obstacle
+                                            ? "Granica wewnętrzna została zapisana."
+                                            : "Granica pola została zapisana.");
+                                        if (!obstacle) CaptureBoundaryImagery(bmp);
                                     }
                                     return;
                                 }
