@@ -551,7 +551,7 @@ public sealed class RemoteServerHost
                     var url = "https://uldk.gugik.gov.pl/?request=GetParcelByIdOrNr&id=" +
                         Uri.EscapeDataString(id) + "&result=geom_wkt&srid=4326";
                     var body = await GeoportalHttp.GetStringAsync(url).ConfigureAwait(false);
-                    var lines = body.Split(new[] { '\\r', '\\n' },
+                    var lines = body.Split(new[] { '\r', '\n' },
                         StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                     if (lines.Length < 2 || !int.TryParse(lines[0], System.Globalization.NumberStyles.Integer,
                         System.Globalization.CultureInfo.InvariantCulture, out var count) || count <= 0)
