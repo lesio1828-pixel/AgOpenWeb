@@ -39,4 +39,10 @@ public sealed record AgroChemTreatmentRecord(
     decimal TotalWaterLitres,
     decimal EffectiveSprayWidthMetres,
     string AreaMeasurementMethod,
-    string LabelVerification = "NOT_VERIFIED");
+    string LabelVerification = "NOT_VERIFIED",
+    // Unique area added to AgOpenWeb coverage while the operator marked the spray as active.
+    decimal? CoverageAreaSqM = null,
+    decimal? CoverageAreaHa = null,
+    DateTimeOffset? CoverageStartedAt = null,
+    DateTimeOffset? CoverageEndedAt = null,
+    string? CoverageMeasurementMethod = null);
