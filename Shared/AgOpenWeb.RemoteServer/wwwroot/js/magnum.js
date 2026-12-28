@@ -74,6 +74,7 @@
     if (!spraySession?.running) return;
     spraySession.running = false;
     spraySession.pauseReason = reason;
+    spraySession.trackSegmentPending = true;
     const area = latestAgroStatus?.workedAreaSqM;
     if (Number.isFinite(area)) spraySession.lastAreaSqM = area;
   }
@@ -97,11 +98,30 @@
     const speed = Number.isFinite(latestAgroTick?.pose?.speed) ? latestAgroTick.pose.speed * 3.6 : null;
     const mode = spraySession.finalized ? 'Zakończono' : running ? 'OPRYSK AKTYWNY — rejestracja ręczna' : 'WSTRZYMANO';
     const identityOk = sameSprayIdentity(spraySession.identity, sprayIdentity());
+    const trackCount = spraySession.trackPoints?.length || 0;
     sprayStatus.textContent = mode + ' · unikalne pokrycie: ' + ha.toFixed(3) + ' ha'
       + (speed == null ? '' : ' · GPS ' + speed.toFixed(1) + ' km/h')
       + (spraySession.pauseReason ? ' · ' + spraySession.pauseReason : '')
       + (!identityOk ? ' · zmieniono pole/preparat/uprawę — przywróć dane z chwili rozpoczęcia' : '')
-      + (spraySession.coverageReset ? ' · licznik pokrycia został wyzerowany; pomiar może być niepełny' : '');
+      + (spraySession.coverageReset ? ' · licznik pokrycia został wyzerowany; pomiar może być niepełny' : '')
+      + ' · ślad GPS: ' + trackCount + ' pkt'
+      + (spraySession.trackCaptureLimited ? ' · osiągnięto limit punktów śladu' : '');
+  }
+
+  function sampleSprayTrack() {
+    if (!spraySession?.running || spraySession.trackCaptureLimited) return;
+    const pose = latestAgroTick?.pose;
+    if (!pose || !Number.isFinite(pose.e) || !Number.isFinite(pose.n)) return;
+    const points = spraySession.trackPoints;
+    const previous = points[points.length - 1];
+    const distance = previous ? Math.hypot(pose.e - previous.easting, pose.n - previous.northing) : Infinity;
+    if (previous && distance < 2.0) return;
+    if (points.length >= 10000) { spraySession.trackCaptureLimited = true; return; }
+    points.push({
+      easting: Number(pose.e), northing: Number(pose.n),
+      startsNewSegment: !previous || spraySession.trackSegmentPending || distance > 30
+    });
+    spraySession.trackSegmentPending = false;
   }
 
   window.addEventListener('agopenweb:scene', event => {
@@ -143,6 +163,7 @@
     latestAgroTickAt = performance.now();
     if (spraySession?.running && Number(latestAgroTick?.fix) <= 0)
       pauseSpray('brak fixa GPS — rejestracja wstrzymana');
+    else if (spraySession?.running) sampleSprayTrack();
     renderSpraySession();
   });
 
@@ -155,8 +176,10 @@
     spraySession = {
       startedAt: new Date().toISOString(), endedAt: null, areaSqM: 0,
       lastAreaSqM: area, running: true, finalized: false, coverageReset: false,
-      pauseReason: '', identity, jobName: latestAgroStatus?.jobName || ''
+      pauseReason: '', identity, jobName: latestAgroStatus?.jobName || '',
+      trackPoints: [], trackSegmentPending: true, trackCaptureLimited: false
     };
+    sampleSprayTrack();
     renderSpraySession();
   });
 
@@ -174,6 +197,7 @@
       return;
     }
     spraySession.lastAreaSqM = latestAgroStatus.workedAreaSqM;
+    spraySession.trackSegmentPending = true;
     spraySession.running = true;
     spraySession.pauseReason = '';
     renderSpraySession();
@@ -296,7 +320,8 @@
         coverageAreaHa: Number((spraySession.areaSqM / 10000).toFixed(4)),
         coverageStartedAt: spraySession.startedAt,
         coverageEndedAt: spraySession.endedAt,
-        coverageMeasurementMethod: 'AGOPENWEB_FIELD_COVERAGE_DELTA'
+        coverageMeasurementMethod: 'AGOPENWEB_FIELD_COVERAGE_DELTA',
+        coverageTrackPoints: spraySession.trackPoints
       } : {})
     };
     result.textContent = 'Zapisuję zabieg…';
