@@ -433,7 +433,7 @@ public sealed class RemoteServerHost
             var history = magnumTelemetry?.GetHistory() ?? Array.Empty<AgOpenWeb.Models.Magnum.MagnumTelemetry>();
             var connected = latest is not null && DateTimeOffset.UtcNow - latest.ReceivedAtUtc <= TimeSpan.FromSeconds(5);
             var payload = new { connected, latest, history };
-            return SimpleWebServer.Response.Text(JsonSerializer.Serialize(payload), "application/json", noStore);
+            return SimpleWebServer.Response.Text(JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
         });
         server.MapGet("/", () => SimpleWebServer.Response.Text(ReadAsset("index.html"), "text/html", noStore));
         server.MapGet("/transport.js", () => SimpleWebServer.Response.Text(ReadAsset("transport.js"), "text/javascript", noStore));
