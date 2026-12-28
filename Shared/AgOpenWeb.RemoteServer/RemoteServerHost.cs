@@ -575,7 +575,7 @@ public sealed class RemoteServerHost
                     portElement.ValueKind == JsonValueKind.String ? portElement.GetString() : null;
                 if (string.IsNullOrWhiteSpace(portName))
                     return Task.FromResult(new SimpleWebServer.Response(400, "application/json",
-                        System.Text.Encoding.UTF8.GetBytes("{\\"error\\":\\"Wybierz port COM.\\"}"), noStore));
+                        System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = "Wybierz port COM." })), noStore));
                 if (!magnumSerialControl.TrySelectPort(portName, out var error))
                     return Task.FromResult(new SimpleWebServer.Response(400, "application/json",
                         System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error })), noStore));
@@ -586,7 +586,7 @@ public sealed class RemoteServerHost
             catch (JsonException)
             {
                 return Task.FromResult(new SimpleWebServer.Response(400, "application/json",
-                    System.Text.Encoding.UTF8.GetBytes("{\\"error\\":\\"Nieprawidłowy JSON.\\"}"), noStore));
+                    System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = "Nieprawidłowy JSON." })), noStore));
             }
         });
         server.MapPost("/api/magnum/disconnect", 1024, req =>
