@@ -87,6 +87,7 @@ internal sealed class MagnumSerialMonitorService : BackgroundService
         port.WriteLine("{\"type\":\"hello\",\"device\":\"agopengps\",\"protocol\":1}");
 
         var deadline = DateTimeOffset.UtcNow + HandshakeTimeout;
+        var handshakeCompleted = false;
         while (DateTimeOffset.UtcNow < deadline && !cancellationToken.IsCancellationRequested)
         {
             var line = await ReadLineAsync(port, cancellationToken).ConfigureAwait(false);
@@ -100,12 +101,13 @@ internal sealed class MagnumSerialMonitorService : BackgroundService
             if (message?.Type == MagnumMessageType.Hello &&
                 message.Device == "magnum-monitor" && message.Protocol == 1)
             {
+                handshakeCompleted = true;
                 _logger.LogInformation("Magnum Monitor handshake completed on {Port}.", _portName);
                 break;
             }
         }
 
-        if (DateTimeOffset.UtcNow >= deadline)
+        if (!handshakeCompleted)
             throw new TimeoutException("Magnum Monitor did not complete its protocol handshake.");
 
         while (!cancellationToken.IsCancellationRequested)
