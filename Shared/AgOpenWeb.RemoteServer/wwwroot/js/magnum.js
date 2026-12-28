@@ -335,7 +335,15 @@
       const verificationNote = data.issues?.length
         ? '\n' + data.issues.map(x => '• ' + x.message).join('\n')
         : '';
-      result.textContent = 'Zabieg zapisany. Kontrola etykiety: ' + data.labelVerification + verificationNote;
+      const overlapNote = data.gpsOverlap
+        ? (data.gpsOverlap.hasPotentialOverlap
+          ? '\\nUwaga GPS: możliwe nakładanie przejazdów (' + data.gpsOverlap.potentialOverlapPairs +
+            ' par odcinków, maks. szacowana szerokość ' +
+            Number(data.gpsOverlap.maximumPotentialOverlapWidthMetres).toFixed(1) +
+            ' m). To diagnostyka śladu — nie zmienia powierzchni pokrycia.'
+          : '\\nAnaliza GPS: nie wykryto długich, równoległych odcinków sugerujących nakładanie. To nie jest potwierdzenie przepływu cieczy.')
+        : '';
+      result.textContent = 'Zabieg zapisany. Kontrola etykiety: ' + data.labelVerification + verificationNote + overlapNote;
       if (spraySession?.finalized) spraySession = null;
       renderSpraySession();
   refreshAgroTreatments();
