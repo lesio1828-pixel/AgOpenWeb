@@ -3,8 +3,15 @@
   const panel = document.getElementById('magnum-panel');
   const open = document.getElementById('ln-modules');
   const close = document.getElementById('mag-close');
+  const modules = document.getElementById('modules-panel');
+  const modulesClose = document.getElementById('modules-close');
+  const message = document.getElementById('module-message');
   if (!panel || !open || !close) return;
-  open.addEventListener('pointerdown', e => { e.stopPropagation(); panel.hidden = !panel.hidden; });
+  open.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = !modules.hidden; panel.hidden = true; });
+  modulesClose?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; });
+  document.getElementById('module-magnum')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; panel.hidden = false; });
+  document.getElementById('module-agrochem')?.addEventListener('pointerdown', e => { e.stopPropagation(); message.textContent = 'AgroChem GPS: trwa przenoszenie logiki etykiet, ewidencji i pomiaru GPS z WinForms.'; });
+  document.getElementById('module-geoportal')?.addEventListener('pointerdown', e => { e.stopPropagation(); message.textContent = 'Geoportal: następny etap obejmie wyszukiwanie działek, pobieranie granic i wybór działek na mapie.'; });
   close.addEventListener('pointerdown', e => { e.stopPropagation(); panel.hidden = true; });
   const put = (id, value, digits = 0) => {
     const el = document.getElementById(id);
