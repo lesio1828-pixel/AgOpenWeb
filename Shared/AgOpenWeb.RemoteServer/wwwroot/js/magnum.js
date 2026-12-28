@@ -521,6 +521,33 @@
       updateGeoActions();
     } catch (error) { geoStatus.textContent = 'Błąd ULDK: ' + error.message; }
   });
+  async function searchGeoportalLocality() {
+    const input = document.getElementById('geoportal-locality');
+    const button = document.getElementById('geoportal-location-search');
+    const locality = input?.value.trim() || '';
+    if (locality.length < 2) { geoStatus.textContent = 'Wpisz nazwę miejscowości.'; return; }
+    button.disabled = true;
+    geoStatus.textContent = 'Szukam miejscowości w Polsce…';
+    try {
+      const response = await fetch('/api/geoportal/location', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ locality })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Nie znaleziono miejscowości.');
+      if (typeof window.geoportalCenterAt !== 'function'
+          || !window.geoportalCenterAt(data.latitude, data.longitude))
+        throw new Error('Nie można wyśrodkować mapy na zwróconych współrzędnych.');
+      geoStatus.textContent = 'Mapa wyśrodkowana na: ' + data.displayName + '. ' +
+        (data.attribution || 'OpenStreetMap / Nominatim') +
+        '. Teraz wskaż działkę na mapie albo wyszukaj jej identyfikator w ULDK.';
+    } catch (error) { geoStatus.textContent = 'Wyszukiwanie miejscowości nieudane: ' + error.message; }
+    finally { button.disabled = false; }
+  }
+  document.getElementById('geoportal-location-search')?.addEventListener('click', searchGeoportalLocality);
+  document.getElementById('geoportal-locality')?.addEventListener('keydown', event => {
+    if (event.key === 'Enter') searchGeoportalLocality();
+  });
   document.getElementById('geoportal-pick-map')?.addEventListener('click', e => {
     e.stopPropagation();
     geoStatus.textContent = 'Dotknij mapy wewnątrz działki, którą chcesz dodać.';
