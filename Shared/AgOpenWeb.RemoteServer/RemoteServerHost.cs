@@ -652,8 +652,29 @@ public sealed class RemoteServerHost
                 var record = JsonSerializer.Deserialize<AgroChemTreatmentRecord>(req.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web));
                 if (record is null) throw new ArgumentException("Brak danych zabiegu.");
                 if (agroChemTreatments is null) throw new InvalidOperationException("Ewidencja zabiegów jest niedostępna.");
-                agroChemTreatments.Add(record);
-                return Task.FromResult(SimpleWebServer.Response.Text(JsonSerializer.Serialize(new { saved = true }), "application/json", noStore));
+                if (agroChemCatalog is null) throw new InvalidOperationException("Katalog etykiet jest niedostępny.");
+                var previousApplications = agroChemTreatments.GetPreviousApplicationDates(
+                    record.GeoportalParcelIds ?? Array.Empty<string>(), record.Product, record.Crop);
+                var validationRequest = new AgroChemLabelValidationRequest(
+                    record.Product, record.Crop, record.Target, record.DoseUnit, record.DosePerHa,
+                    DateOnly.FromDateTime(record.AppliedAt.LocalDateTime), record.Bbch,
+                    previousApplications, record.ApplicationHistoryComplete);
+                var matchingUse = agroChemCatalog.GetAll().FirstOrDefault(x =>
+                    string.Equals(x.ProductName, record.Product, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(x.Crop, record.Crop, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(x.Target, record.Target, StringComparison.OrdinalIgnoreCase));
+                var validation = AgroChemLabelValidationService.Validate(validationRequest, matchingUse);
+                if (validation.Issues.Any(x => x.IsBlocking))
+                {
+                    var rejected = new { saved = false, labelVerification = validation.Status, issues = validation.Issues };
+                    return Task.FromResult(new SimpleWebServer.Response(422, "application/json",
+                        System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(rejected, new JsonSerializerOptions(JsonSerializerDefaults.Web))), noStore));
+                }
+                var verifiedRecord = record with { LabelVerification = validation.Status };
+                agroChemTreatments.Add(verifiedRecord);
+                var accepted = new { saved = true, labelVerification = validation.Status, issues = validation.Issues };
+                return Task.FromResult(SimpleWebServer.Response.Text(
+                    JsonSerializer.Serialize(accepted, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.Text.Json.JsonException or IOException)
             {
