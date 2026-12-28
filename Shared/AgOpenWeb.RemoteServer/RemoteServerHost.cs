@@ -727,7 +727,9 @@ public sealed class RemoteServerHost
             }
             catch (JsonException)
             {
-                return Task.FromResult(new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes("{\\"error\\":\\"Invalid JSON\\"}"), noStore));
+                var error = JsonSerializer.Serialize(new { error = "Invalid JSON" });
+                return Task.FromResult(new SimpleWebServer.Response(400, "application/json",
+                    System.Text.Encoding.UTF8.GetBytes(error), noStore));
             }
         });
         server.MapGet("/api/agrochem/mrirw-use/catalog", () =>
