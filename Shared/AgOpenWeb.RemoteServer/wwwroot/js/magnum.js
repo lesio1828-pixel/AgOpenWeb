@@ -84,7 +84,7 @@
     const open = value.indexOf('(');
     if (open < 0) return [];
     const kind = value.slice(0, open).trim().toUpperCase();
-    if (kind === 'POLYGON') return [{ wkt: 'POLYGON ' + value.slice(open), rings: [...value.matchAll(/\\(([^()]+)\\)/g)].length }];
+    if (kind === 'POLYGON') return [{ wkt: 'POLYGON ' + value.slice(open), rings: [...value.matchAll(/\(([^()]+)\)/g)].length }];
     if (kind !== 'MULTIPOLYGON') return [];
 
     const body = value.slice(open + 1, value.lastIndexOf(')'));
@@ -99,7 +99,7 @@
         depth--;
         if (depth === 1 && start >= 0) {
           const polygon = body.slice(start, i + 1);
-          components.push({ wkt: 'POLYGON ' + polygon, rings: [...polygon.matchAll(/\\(([^()]+)\\)/g)].length });
+          components.push({ wkt: 'POLYGON ' + polygon, rings: [...polygon.matchAll(/\(([^()]+)\)/g)].length });
           start = -1;
         }
         if (depth < 1) return [];
