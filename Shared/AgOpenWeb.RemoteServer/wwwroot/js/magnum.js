@@ -712,7 +712,7 @@
   async function changeMagnumConnection() {
     const samePort = magSelectedPort && (!magPortSelect?.value || magPortSelect.value === magSelectedPort);
     const url = samePort ? '/api/magnum/disconnect' : '/api/magnum/connect';
-    const options = samePort ? { method: 'POST' } : {
+    const options = samePort ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' } : {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ portName: magPortSelect?.value || '' })
