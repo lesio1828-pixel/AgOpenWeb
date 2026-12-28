@@ -1008,7 +1008,8 @@
           const detail = document.createElement('small');
           const date = record.appliedAt ? new Date(record.appliedAt).toLocaleDateString() : '—';
           detail.textContent = date + ' · ' + (record.crop || '—') + ' · ' + (record.areaHa ?? '—') + ' ha · ' + (record.dosePerHa ?? '—') + ' ' + (record.doseUnit || '')
-            + (record.coverageAreaHa == null ? '' : ' · pokrycie GPS: ' + Number(record.coverageAreaHa).toFixed(3) + ' ha');
+            + (record.coverageAreaHa == null ? '' : ' · pokrycie GPS: ' + Number(record.coverageAreaHa).toFixed(3) + ' ha')
+            + (record.coverageTrackPoints?.length ? ' · ślad GPS: ' + record.coverageTrackPoints.length + ' pkt' : '');
           const state = document.createElement('span');
           state.textContent = 'Etykieta: ' + (record.labelVerification || 'NOT_VERIFIED');
           item.append(title, detail, state);
