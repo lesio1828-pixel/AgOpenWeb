@@ -9,6 +9,7 @@ using AgOpenWeb.Models.State;
 using AgOpenWeb.Services;
 using AgOpenWeb.Services.Interfaces;
 using AgOpenWeb.Services.Magnum;
+using AgOpenWeb.Services.AgroChem;
 using AgOpenWeb.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 
