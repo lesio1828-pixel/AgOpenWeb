@@ -157,7 +157,7 @@ public sealed class AgroChemMrirwAutoSyncService
         ArgumentNullException.ThrowIfNull(html);
         if (!Uri.TryCreate(pageUrl, UriKind.Absolute, out var pageUri))
             throw new ArgumentException("Nieprawidłowy adres strony MRiRW.", nameof(pageUrl));
-        var hint = Normalize(nameHint);
+        var hint = Normalize(nameHint).Replace("_", "", StringComparison.Ordinal);
         var normalizedExtension = Normalize(extension);
         foreach (Match anchor in Regex.Matches(html, "<a\\b(?<attrs>[^>]*)>(?<body>.*?)</a>",
             RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant))
@@ -168,7 +168,7 @@ public sealed class AgroChemMrirwAutoSyncService
             var body = WebUtility.HtmlDecode(Regex.Replace(anchor.Groups["body"].Value, "<.*?>", " "))
                 .Replace('\u00a0', ' ');
             var decoded = WebUtility.HtmlDecode(href.Groups["url"].Value);
-            var searchable = Normalize(body + " " + decoded + " " + attrs);
+            var searchable = Normalize(body + " " + decoded + " " + attrs).Replace("_", "", StringComparison.Ordinal);
             if (!searchable.Contains(hint, StringComparison.Ordinal)
                 || !searchable.Contains(normalizedExtension, StringComparison.Ordinal))
                 continue;
