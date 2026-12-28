@@ -537,7 +537,7 @@ public sealed class RemoteServerHost
                         "&result=id,voivodeship,county,commune,region,parcel,geom_wkt&srid=4326";
                     var body = await GeoportalHttp.GetStringAsync(url).ConfigureAwait(false);
                     var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                    if (lines.Length < 2 || !int.TryParse(lines[0], out var count) || count <= 0)
+                    if (lines.Length < 2 || !int.TryParse(lines[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) || count <= 0)
                     {
                         results.Add(new { query = id, found = false, message = "Nie znaleziono działki w ULDK." });
                         continue;
@@ -582,7 +582,7 @@ public sealed class RemoteServerHost
                     "&result=id,voivodeship,county,commune,region,parcel,geom_wkt&srid=4326";
                 var body = await GeoportalHttp.GetStringAsync(url).ConfigureAwait(false);
                 var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                if (lines.Length < 2 || !int.TryParse(lines[0], out var count) || count <= 0)
+                if (lines.Length < 2 || !int.TryParse(lines[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) || count <= 0)
                     throw new ArgumentException("Nie znaleziono działki w miejscu wskazanym na mapie.");
                 var results = new List<object>();
                 foreach (var line in lines.Skip(1))
@@ -1313,7 +1313,7 @@ public sealed class RemoteServerHost
             IReadOnlyList<AgOpenWeb.Services.BugReport.BugReportAttachments.Attachment>)> change)
     {
         string Q(string k) => req.Query.TryGetValue(k, out var v) ? v : "";
-        if (!Guid.TryParse(Q("client"), out var client) || !authority.HoldsFresh(client))
+        if (!Guid.TryParse(Q("client"), CultureInfo.InvariantCulture, out var client) || !authority.HoldsFresh(client))
             return new SimpleWebServer.Response(403, "text/plain", "view only"u8.ToArray());
         var path = BugReportZip(Q("zip"));
         if (path is null || Q("name").Length == 0) return SimpleWebServer.Response.NotFound;
