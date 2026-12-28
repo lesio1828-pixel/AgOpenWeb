@@ -24,19 +24,23 @@ public sealed class AgroChemMrirwAutoSyncService
         _labelArchive = labelArchive;
     }
 
-    public async Task<AgroChemMrirwSyncResult> DownloadAndImportAsync(CancellationToken cancellationToken = default)
+    public async Task<AgroChemMrirwSyncResult> DownloadAndImportAsync(
+        IProgress<AgroChemMrirwSyncProgress>? progress = null, CancellationToken cancellationToken = default)
     {
+        progress?.Report(new("Łączenie ze stronami MRiRW…"));
         var useHtml = await RetryAsync(() => Client.GetStringAsync(UsePage, cancellationToken), cancellationToken);
         var registerHtml = await RetryAsync(() => Client.GetStringAsync(RegisterPage, cancellationToken), cancellationToken);
 
+        progress?.Report(new("Odnajduję trzy oficjalne załączniki MRiRW…"));
         var useUri = FindAttachmentUrl(useHtml, UsePage, ".xlsx", "Rejestr_zastosowanie");
         var registerUri = FindAttachmentUrl(registerHtml, RegisterPage, ".xlsx", "rejestr_sor");
         var labelsUri = FindAttachmentUrl(registerHtml, RegisterPage, ".zip", "etykiety");
 
         // Download sequentially: the official labels archive can exceed 35 MB.
-        var useBytes = await DownloadAsync(useUri, cancellationToken);
-        var registerBytes = await DownloadAsync(registerUri, cancellationToken);
-        var labelsBytes = await DownloadAsync(labelsUri, cancellationToken);
+        var useBytes = await DownloadAsync(useUri, "Baza zastosowań MRiRW", progress, cancellationToken);
+        var registerBytes = await DownloadAsync(registerUri, "Rejestr środków MRiRW", progress, cancellationToken);
+        var labelsBytes = await DownloadAsync(labelsUri, "Archiwum etykiet i decyzji MRiRW", progress, cancellationToken);
+        progress?.Report(new("Odczytuję rejestr i zapisuję oryginalne pakiety MRiRW…"));
 
         var retrievedOn = DateOnly.FromDateTime(DateTime.Now);
         AgroChemMrirwImportResult imported;
@@ -78,6 +82,7 @@ public sealed class AgroChemMrirwAutoSyncService
         {
             try
             {
+                progress?.Report(new("Indeksuję tekst oryginalnych etykiet PDF…"));
                 using var stream = new MemoryStream(labelsBytes, writable: false);
                 var labelResult = _labelArchive.Import(stream);
                 labelPdfCount = labelResult.PdfCount;
@@ -112,6 +117,7 @@ public sealed class AgroChemMrirwAutoSyncService
             registerImportError is null ? "" : "Błąd odczytu rejestru: " + registerImportError,
             labelIndexError is null ? "" : "Błąd indeksu etykiet: " + labelIndexError);
         File.WriteAllText(Path.Combine(directory, "aktualizacja.txt"), metadata, new UTF8Encoding(false));
+        progress?.Report(new("Aktualizacja MRiRW zakończona."));
 
         return new(imported.Records.Count, registerProducts.Count,
             useBytes.LongLength, registerBytes.LongLength, labelsBytes.LongLength,
@@ -189,7 +195,8 @@ public sealed class AgroChemMrirwAutoSyncService
         return builder.ToString().Normalize(NormalizationForm.FormC);
     }
 
-    private static async Task<byte[]> DownloadAsync(Uri uri, CancellationToken cancellationToken)
+    private static async Task<byte[]> DownloadAsync(
+        Uri uri, string stage, IProgress<AgroChemMrirwSyncProgress>? progress, CancellationToken cancellationToken)
     {
         return await RetryAsync(async () =>
         {
@@ -197,6 +204,8 @@ public sealed class AgroChemMrirwAutoSyncService
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength is > MaximumDownloadBytes)
                 throw new InvalidDataException("Załącznik MRiRW przekracza limit 150 MB.");
+            var total = response.Content.Headers.ContentLength;
+            progress?.Report(new(stage, 0, total));
             await using var input = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             using var output = new MemoryStream();
             var buffer = new byte[64 * 1024];
@@ -206,6 +215,7 @@ public sealed class AgroChemMrirwAutoSyncService
                 if (output.Length + read > MaximumDownloadBytes)
                     throw new InvalidDataException("Załącznik MRiRW przekracza limit 150 MB.");
                 await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                progress?.Report(new(stage, output.Length, total));
             }
             var bytes = output.ToArray();
             if (bytes.Length < 4 || bytes[0] != 0x50 || bytes[1] != 0x4b)
@@ -236,6 +246,8 @@ public sealed class AgroChemMrirwAutoSyncService
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 }
+
+public sealed record AgroChemMrirwSyncProgress(string Stage, long BytesReceived = 0, long? TotalBytes = null);
 
 public sealed record AgroChemMrirwSyncResult(
     int ImportedCount, int RegisterProductCount,
