@@ -28,8 +28,8 @@
     appliedDate.value = [today.getFullYear(), String(today.getMonth() + 1).padStart(2, '0'), String(today.getDate()).padStart(2, '0')].join('-');
   }
 
-  // Spray-session capture uses the host's worked-area counter (StatusDto.WorkedAreaSqM).
-  // This is the unique painted coverage area; manual controls do not prove liquid flow.
+  // WorkedAreaSqM is the authoritative unique painted-area delta. Sparse pose samples are
+  // retained only to flag possible parallel-pass overlap; neither source proves liquid flow.
   const sprayStart = document.getElementById('ag-spray-start');
   const sprayPause = document.getElementById('ag-spray-pause');
   const sprayResume = document.getElementById('ag-spray-resume');
