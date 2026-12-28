@@ -209,7 +209,7 @@
   document.getElementById('ag-tankmix-validate')?.addEventListener('click', async () => {
     const status = document.getElementById('ag-tankmix-result');
     const products = document.getElementById('ag-tankmix-products').value
-      .split(/\\r?\\n/).map(x => x.trim()).filter(Boolean)
+      .split(/\r?\n/).map(x => x.trim()).filter(Boolean)
       .map(productName => ({ productName }));
     const request = {
       products,
@@ -308,7 +308,7 @@
         throw new Error(details || data.error || 'Zapis odrzucony przez kontrolę etykiety');
       }
       const verificationNote = data.issues?.length
-        ? '\\n' + data.issues.map(x => '• ' + x.message).join('\\n')
+        ? '\n' + data.issues.map(x => '• ' + x.message).join('\n')
         : '';
       result.textContent = 'Zabieg zapisany. Kontrola etykiety: ' + data.labelVerification + verificationNote;
       if (spraySession?.finalized) spraySession = null;
@@ -1043,7 +1043,7 @@
       }
       if (data.errors?.length) lines.push('Uwagi: ' + data.errors.join(' · '));
       lines.push(data.note || 'Podgląd XLSX.');
-      status.textContent = lines.join('\\n') || 'Brak arkuszy do wyświetlenia.';
+      status.textContent = lines.join('\n') || 'Brak arkuszy do wyświetlenia.';
     } catch (error) { status.textContent = 'Podgląd nieudany: ' + error.message; }
     event.target.value = '';
   });
@@ -1154,7 +1154,7 @@
       const response = await fetch('/api/agrochem/validate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Błąd kontroli');
-      result.textContent = 'Historia działek: ' + request.previousApplications.length + ' wcześniejszych zabiegów znalezionych.\\nStatus: ' + data.status + (data.issues?.length ? '\n' + data.issues.map(x => '• ' + x.message).join('\n') : '\nDane wejściowe odpowiadają zaimportowanemu rekordowi. Sprawdź również oryginalną etykietę.') + (data.sourceTitle ? '\nŹródło: ' + data.sourceTitle + ' (' + data.labelVersion + ', pobrano ' + data.sourceRetrievedOn + ')' : '');
+      result.textContent = 'Historia działek: ' + request.previousApplications.length + ' wcześniejszych zabiegów znalezionych.\nStatus: ' + data.status + (data.issues?.length ? '\n' + data.issues.map(x => '• ' + x.message).join('\n') : '\nDane wejściowe odpowiadają zaimportowanemu rekordowi. Sprawdź również oryginalną etykietę.') + (data.sourceTitle ? '\nŹródło: ' + data.sourceTitle + ' (' + data.labelVersion + ', pobrano ' + data.sourceRetrievedOn + ')' : '');
     } catch (error) { result.textContent = 'Kontrola nieudana: ' + error.message; }
   });
   refreshAgroCatalog();
