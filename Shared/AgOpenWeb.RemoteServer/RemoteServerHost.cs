@@ -357,7 +357,7 @@ public sealed class RemoteServerHost
         ISmartWasCalibrationService smartWas, IUdpCommunicationService udp,
         INtripProfileService ntripProfiles, IFieldService fields, ISettingsService settings,
         IVehicleProfileService vehicleProfiles, IPersistentStateService persist,
-        INtripClientService? ntrip = null, int port = 5174, MagnumTelemetryStore? magnumTelemetry = null, AgroChemLabelCatalog? agroChemCatalog = null, AgroChemTreatmentStore? agroChemTreatments = null)
+        INtripClientService? ntrip = null, int port = 5174, MagnumTelemetryStore? magnumTelemetry = null, AgroChemLabelCatalog? agroChemCatalog = null, AgroChemTreatmentStore? agroChemTreatments = null, IMagnumSerialMonitorControl? magnumSerialControl = null)
     {
         Port = port;
 
@@ -549,6 +549,55 @@ public sealed class RemoteServerHost
             var connected = latest is not null && DateTimeOffset.UtcNow - latest.ReceivedAtUtc <= TimeSpan.FromSeconds(5);
             var payload = new { connected, latest, history };
             return SimpleWebServer.Response.Text(JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
+        });
+        server.MapGet("/api/magnum/ports", () =>
+        {
+            var payload = new
+            {
+                available = magnumSerialControl is not null,
+                ports = magnumSerialControl?.GetAvailablePorts() ?? Array.Empty<string>(),
+                selectedPort = magnumSerialControl?.SelectedPort
+            };
+            return SimpleWebServer.Response.Text(
+                JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+                "application/json", noStore);
+        });
+        server.MapPost("/api/magnum/connect", 8 * 1024, req =>
+        {
+            if (magnumSerialControl is null)
+                return Task.FromResult(new SimpleWebServer.Response(503, "application/json",
+                    System.Text.Encoding.UTF8.GetBytes("{\\"error\\":\\"Sterowanie portem COM jest niedostępne na tej platformie.\\"}"), noStore));
+            try
+            {
+                using var document = JsonDocument.Parse(req.Body);
+                var root = document.RootElement;
+                var portName = root.TryGetProperty("portName", out var portElement) &&
+                    portElement.ValueKind == JsonValueKind.String ? portElement.GetString() : null;
+                if (string.IsNullOrWhiteSpace(portName))
+                    return Task.FromResult(new SimpleWebServer.Response(400, "application/json",
+                        System.Text.Encoding.UTF8.GetBytes("{\\"error\\":\\"Wybierz port COM.\\"}"), noStore));
+                if (!magnumSerialControl.TrySelectPort(portName, out var error))
+                    return Task.FromResult(new SimpleWebServer.Response(400, "application/json",
+                        System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error })), noStore));
+                var payload = new { selectedPort = magnumSerialControl.SelectedPort, message = "Wybrano port. Trwa nawiązywanie połączenia." };
+                return Task.FromResult(SimpleWebServer.Response.Text(
+                    JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
+            }
+            catch (JsonException)
+            {
+                return Task.FromResult(new SimpleWebServer.Response(400, "application/json",
+                    System.Text.Encoding.UTF8.GetBytes("{\\"error\\":\\"Nieprawidłowy JSON.\\"}"), noStore));
+            }
+        });
+        server.MapPost("/api/magnum/disconnect", 1024, _ =>
+        {
+            if (magnumSerialControl is null)
+                return Task.FromResult(new SimpleWebServer.Response(503, "application/json",
+                    System.Text.Encoding.UTF8.GetBytes("{\\"error\\":\\"Sterowanie portem COM jest niedostępne na tej platformie.\\"}"), noStore));
+            magnumSerialControl.TrySelectPort(null, out _);
+            return Task.FromResult(SimpleWebServer.Response.Text(
+                JsonSerializer.Serialize(new { selectedPort = (string?)null, message = "Rozłączono adapter." }),
+                "application/json", noStore));
         });
         server.MapPost("/api/agrochem/calculate", 16 * 1024, req =>
         {
