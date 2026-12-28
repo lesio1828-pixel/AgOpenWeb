@@ -1167,6 +1167,85 @@
   document.getElementById('ag-mrirw-search')?.addEventListener('keydown', event => {
     if (event.key === 'Enter') searchMrirwUses();
   });
+  async function refreshLabelArchiveStatus() {
+    const status = document.getElementById('ag-label-archive-status');
+    try {
+      const response = await fetch('/api/agrochem/labels/status', { cache: 'no-store' });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const data = await response.json();
+      if (status) status.textContent = 'Archiwum PDF: ' + data.pdfCount + ' plików · ' +
+        data.searchableCount + ' zindeksowanych. ' + data.note;
+    } catch (error) {
+      if (status) status.textContent = 'Nie można odczytać archiwum etykiet: ' + error.message;
+    }
+  }
+  async function searchLabelArchive() {
+    const query = document.getElementById('ag-label-search')?.value.trim() || '';
+    const status = document.getElementById('ag-label-search-results');
+    if (!status) return;
+    if (query.length < 2) { status.textContent = 'Wpisz co najmniej 2 znaki.'; return; }
+    status.textContent = 'Szukam w tekstach etykiet PDF…';
+    try {
+      const response = await fetch('/api/agrochem/labels/search', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'HTTP ' + response.status);
+      status.replaceChildren();
+      if (!data.matches?.length) {
+        const empty = document.createElement('div');
+        empty.textContent = 'Nie znaleziono pasujących etykiet PDF.';
+        status.append(empty);
+      } else {
+        for (const match of data.matches) {
+          const item = document.createElement('div');
+          item.className = 'ag-label-hit';
+          const link = document.createElement('a');
+          link.href = '/api/agrochem/labels/pdf/' + encodeURIComponent(match.id);
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = match.fileName + ' · ' + match.pageCount + ' stron';
+          const snippet = document.createElement('small');
+          snippet.textContent = match.snippet;
+          item.append(link, snippet);
+          status.append(item);
+        }
+      }
+      const note = document.createElement('small');
+      note.textContent = data.note || '';
+      status.append(note);
+    } catch (error) { status.textContent = 'Wyszukiwanie etykiet nieudane: ' + error.message; }
+  }
+  document.getElementById('ag-label-search-button')?.addEventListener('click', searchLabelArchive);
+  document.getElementById('ag-label-search')?.addEventListener('keydown', event => {
+    if (event.key === 'Enter') searchLabelArchive();
+  });
+  document.getElementById('ag-label-import')?.addEventListener('click', () =>
+    document.getElementById('ag-label-archive-file')?.click());
+  document.getElementById('ag-label-archive-file')?.addEventListener('change', async event => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const status = document.getElementById('ag-label-archive-status');
+    status.textContent = 'Importuję PDF-y z archiwum. Odczyt tekstu może potrwać kilka minut…';
+    try {
+      if (file.size > 150 * 1024 * 1024) throw new Error('Archiwum przekracza limit 150 MB.');
+      const response = await fetch('/api/agrochem/labels/import-zip', {
+        method: 'POST', headers: { 'Content-Type': 'application/zip' }, body: file
+      });
+      const data = await response.json();
+      if (!response.ok || !data.imported) throw new Error(data.error || 'Import archiwum nie powiódł się.');
+      const result = data.result;
+      status.textContent = 'Import zakończony: ' + result.textCount + ' PDF z tekstem z ' +
+        result.pdfCount + ' plików · pustych: ' + result.emptyCount + ' · błędów: ' +
+        result.errorCount + '. ' + data.note +
+        (result.errors?.length ? '\\n' + result.errors.slice(0, 5).join(' | ') : '');
+      await refreshLabelArchiveStatus();
+      if (document.getElementById('ag-label-search')?.value.trim()) await searchLabelArchive();
+    } catch (error) { status.textContent = 'Import archiwum etykiet nieudany: ' + error.message; }
+    event.target.value = '';
+  });
+  refreshLabelArchiveStatus();
   fetch('/api/agrochem/mrirw-use/catalog', { cache: 'no-store' }).then(response => response.json())
     .then(data => {
       const status = document.getElementById('ag-mrirw-search-results');
