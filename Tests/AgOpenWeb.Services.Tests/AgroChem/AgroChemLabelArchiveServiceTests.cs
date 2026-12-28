@@ -12,7 +12,7 @@ public sealed class AgroChemLabelArchiveServiceTests
     [Test]
     public void Import_IndexesPdfTextAndProvidesSafePdfPath()
     {
-        var root = Path.Combine(Path.GetTempPath(), "AgroChemLabelTests", Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), "AgroChemLabelTests", Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
         Directory.CreateDirectory(root);
         try
         {
@@ -49,7 +49,7 @@ public sealed class AgroChemLabelArchiveServiceTests
     [Test]
     public void Import_RejectsInvalidPdfArchiveWithoutReplacingExistingIndex()
     {
-        var root = Path.Combine(Path.GetTempPath(), "AgroChemLabelTests", Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), "AgroChemLabelTests", Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
         var labels = Path.Combine(root, "LabelsText");
         Directory.CreateDirectory(root);
         try
