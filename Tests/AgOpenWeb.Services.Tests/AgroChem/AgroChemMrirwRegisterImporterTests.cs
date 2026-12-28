@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using AgOpenWeb.Services.AgroChem;
@@ -25,7 +26,7 @@ public sealed class AgroChemMrirwRegisterImporterTests
     [Test]
     public void RegisterProductNames_ArePersistedForProductAutocomplete()
     {
-        var root = Path.Combine(Path.GetTempPath(), "AgroChemRegisterTests", Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), "AgroChemRegisterTests", Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
         Directory.CreateDirectory(root);
         var path = Path.Combine(root, "mrirw-use-search.json");
         try
