@@ -313,46 +313,6 @@
       result.textContent = 'Zabieg zapisany. Kontrola etykiety: ' + data.labelVerification + verificationNote;
       if (spraySession?.finalized) spraySession = null;
       renderSpraySession();
-      document.getElementById('ag-export-treatments')?.addEventListener('click', async () => {
-    const button = document.getElementById('ag-export-treatments');
-    button.disabled = true;
-    try {
-      const response = await fetch('/api/agrochem/treatments/export.csv', { cache: 'no-store' });
-      if (!response.ok) throw new Error('HTTP ' + response.status);
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'AgroChem_Ewidencja_Zabiegow.csv';
-      document.body.append(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (error) {
-      const status = document.getElementById('ag-treatment-status');
-      if (status) status.textContent = 'Eksport ewidencji nieudany: ' + error.message;
-    } finally { button.disabled = false; }
-  });
-  document.getElementById('ag-export-treatments-xlsx')?.addEventListener('click', async () => {
-    const button = document.getElementById('ag-export-treatments-xlsx');
-    button.disabled = true;
-    try {
-      const response = await fetch('/api/agrochem/treatments/export.xlsx', { cache: 'no-store' });
-      if (!response.ok) throw new Error('HTTP ' + response.status);
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'AgroChem_Ewidencja_Zabiegow.xlsx';
-      document.body.append(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (error) {
-      const status = document.getElementById('ag-treatment-status');
-      if (status) status.textContent = 'Eksport XLSX nieudany: ' + error.message;
-    } finally { button.disabled = false; }
-  });
   refreshAgroTreatments();
     } catch (error) { result.textContent = 'Nie udało się zapisać zabiegu: ' + error.message; }
   });
@@ -1032,6 +992,46 @@
       if (status) status.textContent = 'Nie można odczytać ewidencji: ' + error.message;
     }
   }
+  document.getElementById('ag-export-treatments')?.addEventListener('click', async () => {
+    const button = document.getElementById('ag-export-treatments');
+    button.disabled = true;
+    try {
+  const response = await fetch('/api/agrochem/treatments/export.csv', { cache: 'no-store' });
+  if (!response.ok) throw new Error('HTTP ' + response.status);
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'AgroChem_Ewidencja_Zabiegow.csv';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+  const status = document.getElementById('ag-treatment-status');
+  if (status) status.textContent = 'Eksport ewidencji nieudany: ' + error.message;
+    } finally { button.disabled = false; }
+  });
+  document.getElementById('ag-export-treatments-xlsx')?.addEventListener('click', async () => {
+    const button = document.getElementById('ag-export-treatments-xlsx');
+    button.disabled = true;
+    try {
+  const response = await fetch('/api/agrochem/treatments/export.xlsx', { cache: 'no-store' });
+  if (!response.ok) throw new Error('HTTP ' + response.status);
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'AgroChem_Ewidencja_Zabiegow.xlsx';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+  const status = document.getElementById('ag-treatment-status');
+  if (status) status.textContent = 'Eksport XLSX nieudany: ' + error.message;
+    } finally { button.disabled = false; }
+  });
   refreshAgroTreatments();
   let agroProductNames = [];
   async function refreshAgroProducts() {
