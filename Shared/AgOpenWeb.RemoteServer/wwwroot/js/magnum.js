@@ -62,7 +62,81 @@
       result.textContent = 'Zabieg zapisany w ewidencji. Kontrola etykiety pozostaje NIEPOTWIERDZONA.';\n      refreshAgroTreatments();
     } catch (error) { result.textContent = 'Nie udało się zapisać zabiegu: ' + error.message; }
   });
-  document.getElementById('module-geoportal')?.addEventListener('pointerdown', e => { e.stopPropagation(); message.textContent = 'Geoportal: następny etap obejmie wyszukiwanie działek, pobieranie granic i wybór działek na mapie.'; });
+  const geoPanel = document.getElementById('geoportal-panel');
+  const geoStatus = document.getElementById('geoportal-status');
+  const geoResults = document.getElementById('geoportal-results');
+  const geoTransfer = document.getElementById('geoportal-transfer');
+  const geoAggregate = document.getElementById('geoportal-aggregate');
+  const geoAggregateStatus = document.getElementById('geoportal-aggregate-status');
+  let geoportalFound = [];
+  function geoSelectedIds() {
+    return [...geoResults.querySelectorAll('input[type="checkbox"]:checked')].map(x => x.value);
+  }
+  function updateGeoActions() {
+    const count = geoSelectedIds().length;
+    geoTransfer.disabled = count === 0;
+    geoAggregate.disabled = count < 2;
+  }
+  document.getElementById('module-geoportal')?.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    modules.hidden = true; panel.hidden = true; agroPanel.hidden = true; geoPanel.hidden = false;
+  });
+  document.getElementById('geoportal-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); geoPanel.hidden = true; });
+  geoResults?.addEventListener('change', updateGeoActions);
+  document.getElementById('geoportal-search')?.addEventListener('click', async () => {
+    const raw = document.getElementById('geoportal-query').value;
+    const parcelIds = raw.split(/[\\n,;]+/).map(x => x.trim()).filter(Boolean);
+    if (!parcelIds.length) { geoStatus.textContent = 'Wpisz identyfikator działki lub obręb i numer.'; return; }
+    if (parcelIds.length > 10) { geoStatus.textContent = 'Jednorazowo można wyszukać maksymalnie 10 pozycji.'; return; }
+    geoStatus.textContent = 'Łączę się z ULDK GUGiK…';
+    geoResults.replaceChildren(); geoportalFound = []; updateGeoActions();
+    try {
+      const response = await fetch('/api/geoportal/lookup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parcelIds }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Błąd wyszukiwania');
+      geoportalFound = (data.results || []).filter(x => x.found && x.parcelId);
+      for (const item of data.results || []) {
+        const row = document.createElement('label');
+        row.className = 'geo-result-row';
+        if (item.found) {
+          const check = document.createElement('input'); check.type = 'checkbox'; check.value = item.parcelId; check.checked = true;
+          row.append(check);
+          const text = document.createElement('span');
+          text.append(document.createTextNode(item.parcelId + ' — ' + [item.commune, item.region, item.parcelNumber].filter(Boolean).join(', ')));
+          const detail = document.createElement('small'); detail.textContent = [item.county, item.voivodeship].filter(Boolean).join(', ');
+          text.append(detail); row.append(text);
+        } else {
+          const text = document.createElement('span'); text.textContent = item.query + ': ' + (item.message || 'Nie znaleziono.');
+          row.append(text);
+        }
+        geoResults.append(row);
+      }
+      geoStatus.textContent = 'Znaleziono ' + geoportalFound.length + ' rekordów działek. Zaznacz te, które chcesz wykorzystać.';
+      updateGeoActions();
+    } catch (error) { geoStatus.textContent = 'Błąd ULDK: ' + error.message; }
+  });
+  geoTransfer?.addEventListener('click', () => {
+    const ids = geoSelectedIds();
+    if (!ids.length) return;
+    document.getElementById('ag-parcels').value = ids.join(', ');
+    const first = geoportalFound.find(x => ids.includes(x.parcelId));
+    if (first && !document.getElementById('ag-field').value.trim())
+      document.getElementById('ag-field').value = [first.commune, first.region].filter(Boolean).join(' — ');
+    geoPanel.hidden = true; agroPanel.hidden = false;
+    document.getElementById('ag-result').textContent = 'Przeniesiono ' + ids.length + ' identyfikatorów działek z Geoportalu. Uzupełnij powierzchnię pola i pozostałe dane zabiegu.';
+  });
+  geoAggregate?.addEventListener('click', async () => {
+    const parcelIds = geoSelectedIds();
+    if (parcelIds.length < 2) return;
+    geoAggregateStatus.textContent = 'Łączę geometrię w ULDK…';
+    try {
+      const response = await fetch('/api/geoportal/aggregate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parcelIds }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Nie udało się połączyć geometrii');
+      const kind = data.geometryWkt?.startsWith('MULTIPOLYGON') ? 'MULTIPOLYGON' : 'POLYGON';
+      geoAggregateStatus.textContent = 'ULDK zwrócił połączoną geometrię ' + kind + ' dla ' + data.parcelIds.length + ' działek (EPSG:2180). Granica nie została jeszcze ustawiona jako obrys pola AgOpen.';
+    } catch (error) { geoAggregateStatus.textContent = 'Błąd łączenia: ' + error.message; }
+  });
   close.addEventListener('pointerdown', e => { e.stopPropagation(); panel.hidden = true; });
   const put = (id, value, digits = 0) => {
     const el = document.getElementById(id);
