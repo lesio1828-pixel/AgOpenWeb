@@ -53,7 +53,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<MagnumTelemetryStore>();
         services.AddSingleton<AgroChemLabelCatalog>();
         services.AddSingleton<AgroChemTreatmentStore>();
-        services.AddHostedService<MagnumSerialMonitorService>();
+        services.AddSingleton<MagnumSerialMonitorService>();
+        services.AddSingleton<IMagnumSerialMonitorControl>(sp => sp.GetRequiredService<MagnumSerialMonitorService>());
+        services.AddHostedService(sp => sp.GetRequiredService<MagnumSerialMonitorService>());
 
         services.AddSingleton<ILocalNetworkInfoProvider, SystemLocalNetworkInfoProvider>();
         // One watcher for network changes; UDP, NTRIP and the bug report outbox subscribe (#385).
