@@ -1,6 +1,4 @@
 using NtsGeometry = NetTopologySuite.Geometries.Geometry;
-using NetTopologySuite.Geometries.MultiPolygon;
-using NetTopologySuite.Geometries.Polygon;
 using NetTopologySuite.IO;
 
 namespace AgOpenWeb.Services.Geoportal;
