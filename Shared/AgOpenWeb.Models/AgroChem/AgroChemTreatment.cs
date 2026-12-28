@@ -51,4 +51,5 @@ public sealed record AgroChemTreatmentRecord(
     DateTimeOffset? CoverageStartedAt = null,
     DateTimeOffset? CoverageEndedAt = null,
     string? CoverageMeasurementMethod = null,
-    IReadOnlyList<AgroChemGpsTrackPoint>? CoverageTrackPoints = null);
+    IReadOnlyList<AgroChemGpsTrackPoint>? CoverageTrackPoints = null,
+    bool CoverageTrackPointsTruncated = false);
