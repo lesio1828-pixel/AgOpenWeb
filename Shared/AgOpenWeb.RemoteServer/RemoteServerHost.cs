@@ -513,6 +513,16 @@ public sealed class RemoteServerHost
             var records = agroChemTreatments?.GetAll() ?? Array.Empty<AgroChemTreatmentRecord>();
             return SimpleWebServer.Response.Text(JsonSerializer.Serialize(records, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
         });
+        server.MapGet("/api/agrochem/treatments/history", req =>
+        {
+            var parcelIds = req.Query.TryGetValue("parcelIds", out var rawIds)
+                ? rawIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                : Array.Empty<string>();
+            var product = req.Query.TryGetValue("product", out var pName) ? pName : string.Empty;
+            var crop = req.Query.TryGetValue("crop", out var cropName) ? cropName : string.Empty;
+            var dates = agroChemTreatments?.GetPreviousApplicationDates(parcelIds, product, crop) ?? Array.Empty<DateOnly>();
+            return SimpleWebServer.Response.Text(JsonSerializer.Serialize(new { dates, count = dates.Count }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
+        });
         server.MapPost("/api/agrochem/treatments", 32 * 1024, req =>
         {
             try
