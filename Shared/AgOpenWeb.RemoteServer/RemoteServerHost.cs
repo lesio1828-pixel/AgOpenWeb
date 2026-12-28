@@ -593,7 +593,7 @@ public sealed class RemoteServerHost
                     {
                         found = true, parcelId = parts[0], voivodeship = parts[1],
                         county = parts[2], commune = parts[3], region = parts[4],
-                        parcelNumber = parts[5], geometryWkt = parts[6]
+                        parcelNumber = parts[5], geometryWkt = NormalizeGeoportalWkt(parts[6])
                     });
                 }
                 return SimpleWebServer.Response.Text(JsonSerializer.Serialize(new { results }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
