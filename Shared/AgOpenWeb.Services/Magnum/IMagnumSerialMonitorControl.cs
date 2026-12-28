@@ -9,5 +9,6 @@ public interface IMagnumSerialMonitorControl
 {
     IReadOnlyList<string> GetAvailablePorts();
     string? SelectedPort { get; }
+    bool IsConnected { get; }
     bool TrySelectPort(string? portName, out string? error);
 }
