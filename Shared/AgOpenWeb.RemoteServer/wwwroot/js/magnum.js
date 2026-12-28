@@ -1095,14 +1095,22 @@
     status.textContent = 'Importuję rekordy MRiRW…';
     try {
       if (file.size > 5 * 1024 * 1024) throw new Error('Plik przekracza limit 5 MB.');
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      let binary = '';
-      for (let offset = 0; offset < bytes.length; offset += 0x8000)
-        binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
-      const response = await fetch('/api/agrochem/import-mrirw-xlsx', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fileName: file.name, base64: btoa(binary) })
-      });
+      let response;
+      if (file.name.toLowerCase().endsWith('.csv')) {
+        response = await fetch('/api/agrochem/import-mrirw-csv', {
+          method: 'POST', headers: { 'Content-Type': 'text/csv; charset=utf-8' },
+          body: await file.text()
+        });
+      } else {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        let binary = '';
+        for (let offset = 0; offset < bytes.length; offset += 0x8000)
+          binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+        response = await fetch('/api/agrochem/import-mrirw-xlsx', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fileName: file.name, base64: btoa(binary) })
+        });
+      }
       const data = await response.json();
       if (!response.ok || !data.imported) throw new Error((data.errors || [data.error || 'Import odrzucony']).join(' | '));
       status.textContent = 'Zaimportowano ' + data.count + ' rekordów. ' + data.note;
