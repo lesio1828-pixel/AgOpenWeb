@@ -251,6 +251,7 @@
       totalWaterLitres: area * water,
       effectiveSprayWidthMetres: numeric('ag-width'),
       areaMeasurementMethod: agAreaMeasurementMethod,
+      applicationHistoryComplete: document.getElementById('ag-history-complete').checked,
       labelVerification: 'NOT_VERIFIED',
       ...(spraySession?.finalized ? {
         coverageAreaSqM: Number(spraySession.areaSqM.toFixed(2)),
@@ -264,8 +265,14 @@
     try {
       const response = await fetch('/api/agrochem/treatments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(record) });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Błąd zapisu');
-      result.textContent = 'Zabieg zapisany w ewidencji. Kontrola etykiety pozostaje NIEPOTWIERDZONA.';
+      if (!response.ok) {
+        const details = (data.issues || []).map(x => x.message).filter(Boolean).join(' | ');
+        throw new Error(details || data.error || 'Zapis odrzucony przez kontrolę etykiety');
+      }
+      const verificationNote = data.issues?.length
+        ? '\\n' + data.issues.map(x => '• ' + x.message).join('\\n')
+        : '';
+      result.textContent = 'Zabieg zapisany. Kontrola etykiety: ' + data.labelVerification + verificationNote;
       if (spraySession?.finalized) spraySession = null;
       renderSpraySession();
       refreshAgroTreatments();
