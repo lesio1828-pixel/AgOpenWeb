@@ -1,3 +1,4 @@
+using System.Globalization;
 using AgOpenWeb.Models.AgroChem;
 
 namespace AgOpenWeb.Services.AgroChem;
@@ -25,12 +26,12 @@ public static class AgroChemGpsOverlapAnalyzer
         if (!double.IsFinite(effectiveWidthMetres) || effectiveWidthMetres <= 0 || effectiveWidthMetres > 100)
             throw new ArgumentOutOfRangeException(nameof(effectiveWidthMetres));
         if (points.Count > MaximumTrackPoints)
-            throw new ArgumentException($"Ślad GPS przekracza limit {MaximumTrackPoints} punktów.", nameof(points));
+            throw new ArgumentException(FormattableString.Invariant($"Ślad GPS przekracza limit {MaximumTrackPoints} punktów."), nameof(points));
         if (points.Count < 2) return new(0, 0, 0, []);
 
         var chunks = BuildChunks(points);
         if (chunks.Count > MaximumChunks)
-            throw new ArgumentException($"Ślad GPS tworzy więcej niż {MaximumChunks} odcinków analizy.", nameof(points));
+            throw new ArgumentException(FormattableString.Invariant($"Ślad GPS tworzy więcej niż {MaximumChunks} odcinków analizy."), nameof(points));
 
         var comparisons = 0;
         var potentialPairs = 0;
