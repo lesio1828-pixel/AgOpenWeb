@@ -881,7 +881,7 @@ public sealed class RemoteServerHost
             {
                 if (_mrirwSyncRunning)
                     return new SimpleWebServer.Response(409, "application/json",
-                        System.Text.Encoding.UTF8.GetBytes("{\\"error\\":\\"Aktualizacja MRiRW już trwa.\\"}"), noStore);
+                        System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = "Aktualizacja MRiRW już trwa." })), noStore);
                 _mrirwSyncRunning = true;
                 _mrirwSyncStage = "Rozpoczynam aktualizację MRiRW…";
                 _mrirwSyncBytesReceived = 0;
