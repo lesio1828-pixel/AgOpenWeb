@@ -486,10 +486,15 @@ public static partial class RemoteServerWiring
                                             && FiniteNumber(en[1], out var pn))
                                             bmp.Add((pe, pn));
                                     }
-                                    vm.RemoteCreateBoundaryFromMapPoints(bmp, obstacle);
+                                    bool saved = vm.RemoteCreateBoundaryFromMapPoints(bmp, obstacle);
                                     // The aerial is the field's, for its outer boundary: an
-                                    // obstacle leaves it as it is.
-                                    if (!obstacle) CaptureBoundaryImagery(bmp);
+                                    // obstacle leaves it as it is. Only capture imagery after the
+                                    // view model confirms that the boundary was actually saved.
+                                    if (saved && !obstacle)
+                                    {
+                                        server.ShowToast("Granica pola została zapisana.");
+                                        CaptureBoundaryImagery(bmp);
+                                    }
                                     return;
                                 }
                                 case "boundary.captureImagery": // Boundary menu: the aerial for the
