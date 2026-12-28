@@ -733,9 +733,9 @@ public sealed class RemoteServerHost
                     note = "Otwórz oryginalny PDF i sprawdź pełną, aktualną etykietę. Wynik wyszukiwania nie jest potwierdzeniem dopuszczalności zabiegu."
                 }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
             }
-            catch (JsonException)
+            catch (Exception ex) when (ex is JsonException or ArgumentException)
             {
-                var error = new { error = "Nieprawidłowe dane wyszukiwania etykiet." };
+                var error = new { error = ex.Message };
                 return Task.FromResult(new SimpleWebServer.Response(400, "application/json",
                     System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore));
             }
@@ -748,7 +748,7 @@ public sealed class RemoteServerHost
             {
                 return SimpleWebServer.Response.Bytes(File.ReadAllBytes(path), "application/pdf", noStore);
             }
-            catch (IOException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 return SimpleWebServer.Response.NotFound;
             }
