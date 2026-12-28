@@ -783,6 +783,37 @@ public sealed class RemoteServerHost
                     System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore));
             }
         });
+        server.MapGet("/api/agrochem/treatments/export.csv", () =>
+        {
+            var records = agroChemTreatments?.GetAll() ?? Array.Empty<AgroChemTreatmentRecord>();
+            static string Cell(string? value)
+            {
+                value ??= "";
+                if (value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+                    value = "'" + value;
+                return "\"" + value.Replace("\"", "\"\"") + "\"";
+            }
+            var csv = new System.Text.StringBuilder("\uFEFF");
+            csv.AppendLine(string.Join(";", new[] { "Data zabiegu", "Pole", "Działki Geoportalu", "Uprawa", "Preparat", "Agrofag / cel", "BBCH", "Powierzchnia ha", "Dawka/ha", "Jednostka", "Woda l/ha", "Łączna ilość preparatu", "Łączna ilość wody l", "Szerokość robocza m", "Metoda pomiaru", "Kontrola etykiety", "Pokrycie GPS ha", "Start rejestracji GPS", "Koniec rejestracji GPS" }.Select(Cell)));
+            foreach (var record in records.OrderBy(x => x.AppliedAt))
+            {
+                var values = new[]
+                {
+                    record.AppliedAt.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),
+                    record.FieldName, string.Join(",", record.GeoportalParcelIds ?? Array.Empty<string>()),
+                    record.Crop, record.Product, record.Target, record.Bbch?.ToString(CultureInfo.InvariantCulture) ?? "",
+                    record.AreaHa.ToString(CultureInfo.InvariantCulture), record.DosePerHa.ToString(CultureInfo.InvariantCulture),
+                    record.DoseUnit, record.WaterPerHa.ToString(CultureInfo.InvariantCulture),
+                    record.TotalProduct.ToString(CultureInfo.InvariantCulture), record.TotalWaterLitres.ToString(CultureInfo.InvariantCulture),
+                    record.EffectiveSprayWidthMetres.ToString(CultureInfo.InvariantCulture), record.AreaMeasurementMethod,
+                    record.LabelVerification, record.CoverageAreaHa?.ToString(CultureInfo.InvariantCulture) ?? "",
+                    record.CoverageStartedAt?.ToString("O", CultureInfo.InvariantCulture) ?? "",
+                    record.CoverageEndedAt?.ToString("O", CultureInfo.InvariantCulture) ?? ""
+                };
+                csv.AppendLine(string.Join(";", values.Select(Cell)));
+            }
+            return SimpleWebServer.Response.Text(csv.ToString(), "text/csv; charset=utf-8", noStore);
+        });
         server.MapGet("/api/agrochem/treatments", () =>
         {
             var records = agroChemTreatments?.GetAll() ?? Array.Empty<AgroChemTreatmentRecord>();
