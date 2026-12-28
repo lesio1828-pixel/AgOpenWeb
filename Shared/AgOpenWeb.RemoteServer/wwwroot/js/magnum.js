@@ -1139,7 +1139,9 @@
         (data.registerImportError ? '\\nBłąd odczytu rejestru: ' + data.registerImportError : '') +
         (data.labelIndexError ? '\\nUwagi indeksu PDF: ' + data.labelIndexError : '');
       await refreshAgroProducts();
+      await refreshLabelArchiveStatus();
       await searchMrirwUses();
+      if (document.getElementById('ag-label-search')?.value.trim()) await searchLabelArchive();
     } catch (error) {
       status.textContent = 'Aktualizacja MRiRW nieudana: ' + error.message;
     } finally { button.disabled = false; }
