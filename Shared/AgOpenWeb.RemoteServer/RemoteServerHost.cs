@@ -58,6 +58,14 @@ public sealed class RemoteServerHost
     {
         public void Report(T value) => report(value);
     }
+
+    private static string NormalizeGeoportalWkt(string value)
+    {
+        var wkt = value.Trim();
+        if (!wkt.StartsWith("SRID=", StringComparison.OrdinalIgnoreCase)) return wkt;
+        var separator = wkt.IndexOf(';');
+        return separator >= 0 ? wkt[(separator + 1)..].Trim() : wkt;
+    }
     private WebSocketHub? _ws;
     private MapBroadcaster? _broadcaster;
 
@@ -542,7 +550,7 @@ public sealed class RemoteServerHost
                         {
                             query = id, found = true, parcelId = parts[0], voivodeship = parts[1],
                             county = parts[2], commune = parts[3], region = parts[4],
-                            parcelNumber = parts[5], geometryWkt = parts[6]
+                            parcelNumber = parts[5], geometryWkt = NormalizeGeoportalWkt(parts[6])
                         });
                     }
                 }
