@@ -59,7 +59,8 @@
       const response = await fetch('/api/agrochem/treatments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(record) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Błąd zapisu');
-      result.textContent = 'Zabieg zapisany w ewidencji. Kontrola etykiety pozostaje NIEPOTWIERDZONA.';\n      refreshAgroTreatments();
+      result.textContent = 'Zabieg zapisany w ewidencji. Kontrola etykiety pozostaje NIEPOTWIERDZONA.';
+      refreshAgroTreatments();
     } catch (error) { result.textContent = 'Nie udało się zapisać zabiegu: ' + error.message; }
   });
   const geoPanel = document.getElementById('geoportal-panel');
