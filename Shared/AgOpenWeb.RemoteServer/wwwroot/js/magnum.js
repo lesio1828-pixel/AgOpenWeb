@@ -25,13 +25,14 @@
   let latestAgroStatusAt = 0;
   let latestAgroTick = null;
   let latestAgroTickAt = 0;
+  let latestAgroScene = null;
   let spraySession = null;
 
   function sprayFeedReady() {
     const statusFresh = performance.now() - latestAgroStatusAt < 2000;
     const tickFresh = performance.now() - latestAgroTickAt < 1500;
     const fixOk = Number(latestAgroStatus?.fixQuality) > 0 && Number(latestAgroTick?.fix) > 0;
-    return statusFresh && tickFresh && fixOk
+    return statusFresh && tickFresh && fixOk && latestAgroScene?.hasField === true
       && Number.isFinite(latestAgroStatus?.workedAreaSqM);
   }
 
@@ -44,9 +45,14 @@
     };
   }
 
+  function activeSceneIdentity() {
+    const scene = latestAgroScene;
+    return scene?.hasField ? [scene.fieldName || '', scene.originLat, scene.originLon].join('|') : '';
+  }
+
   function sameSprayIdentity(a, b) {
     return !!a && !!b && a.field === b.field && a.parcels === b.parcels
-      && a.product === b.product && a.crop === b.crop;
+      && a.product === b.product && a.crop === b.crop && a.scene === b.scene;
   }
 
   function pauseSpray(reason) {
@@ -82,6 +88,15 @@
       + (!identityOk ? ' · zmieniono pole/preparat/uprawę — przywróć dane z chwili rozpoczęcia' : '')
       + (spraySession.coverageReset ? ' · licznik pokrycia został wyzerowany; pomiar może być niepełny' : '');
   }
+
+  window.addEventListener('agopenweb:scene', event => {
+    latestAgroScene = event.detail || null;
+    if (spraySession && spraySession.identity.scene !== activeSceneIdentity()) {
+      pauseSpray('zmieniono aktywne pole w AgOpenWeb');
+      spraySession.fieldChanged = true;
+    }
+    renderSpraySession();
+  });
 
   window.addEventListener('agopenweb:status', event => {
     latestAgroStatus = event.detail || null;
@@ -119,6 +134,7 @@
   sprayStart?.addEventListener('click', () => {
     const area = latestAgroStatus?.workedAreaSqM;
     const identity = sprayIdentity();
+    identity.scene = activeSceneIdentity();
     if (!sprayFeedReady()) { sprayStatus.textContent = 'Nie można rozpocząć: brak aktualnego licznika pokrycia lub poprawnego fixa GPS.'; return; }
     if (!identity.product || !identity.field || !identity.parcels) { sprayStatus.textContent = 'Najpierw wybierz preparat, pole i działki Geoportalu.'; return; }
     spraySession = {
@@ -160,6 +176,13 @@
     renderSpraySession();
     document.getElementById('ag-save-treatment')?.click();
   });
+
+  // A silent/disconnected transport must never leave the spray capture running.
+  window.setInterval(() => {
+    if (spraySession?.running && !sprayFeedReady())
+      pauseSpray('brak świeżych danych GPS — rejestracja automatycznie wstrzymana');
+    renderSpraySession();
+  }, 500);
 
   renderSpraySession();
 
