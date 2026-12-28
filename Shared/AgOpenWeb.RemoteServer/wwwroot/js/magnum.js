@@ -1125,15 +1125,19 @@
     const button = document.getElementById('ag-sync-mrirw');
     const status = document.getElementById('ag-mrirw-search-results');
     button.disabled = true;
-    status.textContent = 'Pobieram aktualny arkusz z oficjalnej strony MRiRW. To może potrwać kilka minut…';
+    status.textContent = 'Pobieram trzy pakiety z oficjalnych stron MRiRW: zastosowania, rejestr środków i archiwum etykiet. To może potrwać kilka minut…';
     try {
       const response = await fetch('/api/agrochem/sync-mrirw-use', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
       });
       const data = await response.json();
       if (!response.ok || !data.imported) throw new Error(data.error || 'Aktualizacja MRiRW nie powiodła się.');
-      status.textContent = 'Aktualizacja zakończona: ' + data.count + ' rekordów · pobrano ' +
-        Math.round(data.fileBytes / 1024) + ' KB · data źródła: ' + data.retrievedOn + '\n' + data.note;
+      status.textContent = 'Aktualizacja zakończona: ' + data.count + ' rekordów zastosowań · ' +
+        data.registerProductCount + ' nazw środków z rejestru · PDF z tekstem: ' + data.labelTextCount +
+        ' / ' + data.labelPdfCount + ' · archiwum PDF: ' + Math.round(data.labelsArchiveBytes / 1024) +
+        ' KB · data: ' + data.retrievedOn + '\\n' + data.note +
+        (data.registerImportError ? '\\nBłąd odczytu rejestru: ' + data.registerImportError : '') +
+        (data.labelIndexError ? '\\nUwagi indeksu PDF: ' + data.labelIndexError : '');
       await refreshAgroProducts();
       await searchMrirwUses();
     } catch (error) {
