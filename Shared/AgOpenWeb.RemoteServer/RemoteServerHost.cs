@@ -21,6 +21,8 @@ using AgOpenWeb.Models.State;
 using AgOpenWeb.Services;
 using AgOpenWeb.Services.Interfaces;
 using AgOpenWeb.Services.Magnum;
+using AgOpenWeb.Services.AgroChem;
+using AgOpenWeb.Models.AgroChem;
 using System.Text.Json;
 
 namespace AgOpenWeb.RemoteServer;
@@ -434,6 +436,22 @@ public sealed class RemoteServerHost
             var connected = latest is not null && DateTimeOffset.UtcNow - latest.ReceivedAtUtc <= TimeSpan.FromSeconds(5);
             var payload = new { connected, latest, history };
             return SimpleWebServer.Response.Text(JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
+        });
+        server.MapPost("/api/agrochem/calculate", 16 * 1024, req =>
+        {
+            try
+            {
+                var draft = JsonSerializer.Deserialize<AgroChemTreatmentDraft>(req.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (draft is null) return Task.FromResult(new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes("{\"error\":\"Brak danych zabiegu.\"}"), noStore));
+                var calculation = AgroChemCalculationService.Calculate(draft);
+                var payload = new { calculation, labelVerification = "NOT_VERIFIED", message = "Obliczenie ilości nie potwierdza zgodności z etykietą. Sprawdź aktualną etykietę środka." };
+                return Task.FromResult(SimpleWebServer.Response.Text(JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
+            }
+            catch (Exception ex) when (ex is ArgumentException or OverflowException or System.Text.Json.JsonException)
+            {
+                var payload = new { error = ex.Message };
+                return Task.FromResult(new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload)), noStore));
+            }
         });
         server.MapGet("/", () => SimpleWebServer.Response.Text(ReadAsset("index.html"), "text/html", noStore));
         server.MapGet("/transport.js", () => SimpleWebServer.Response.Text(ReadAsset("transport.js"), "text/javascript", noStore));
