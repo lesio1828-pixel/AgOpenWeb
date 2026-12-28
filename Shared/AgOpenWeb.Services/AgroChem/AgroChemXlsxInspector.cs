@@ -14,7 +14,7 @@ public static class AgroChemXlsxInspector
     public static AgroChemXlsxInspection Inspect(Stream input, int maxRows = 8, int maxColumns = 20)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (maxRows is < 1 or > 100 || maxColumns is < 1 or > 64)
+        if (maxRows is < 1 or > 100_000 || maxColumns is < 1 or > 64)
             throw new ArgumentOutOfRangeException(nameof(maxRows), "Limit podglądu XLSX jest poza dozwolonym zakresem.");
         var result = new AgroChemXlsxInspection();
         try
