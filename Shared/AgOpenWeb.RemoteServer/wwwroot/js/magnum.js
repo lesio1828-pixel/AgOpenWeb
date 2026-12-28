@@ -83,7 +83,7 @@
     e.stopPropagation();
     endMapTap(); modules.hidden = true; panel.hidden = true; agroPanel.hidden = true; geoPanel.hidden = false;
   });
-  document.getElementById('geoportal-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); geoPanel.hidden = true; });
+  document.getElementById('geoportal-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); endMapTap(); geoPanel.hidden = true; });
   geoResults?.addEventListener('change', updateGeoActions);
   document.getElementById('geoportal-search')?.addEventListener('click', async () => {
     const raw = document.getElementById('geoportal-query').value;
