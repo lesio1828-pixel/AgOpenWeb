@@ -311,6 +311,35 @@ let camE = 0, camN = 0;
 let cameraMode = 1;
 let mapRotation = 0;          // radians the map is rotated (−heading in HeadingUp)
 let _cosRR = 1, _sinRR = 0;   // cos/sin of the screen rotation (−mapRotation), per frame
+let _geoportalPendingCenter = null;
+function applyGeoportalCenter(lat, lon) {
+  const lat0Rad = originLat * Math.PI / 180;
+  const metersPerDegLat = 111132.92 - 559.82 * Math.cos(2 * lat0Rad)
+    + 1.175 * Math.cos(4 * lat0Rad) - 0.0023 * Math.cos(6 * lat0Rad);
+  const metersPerDegLon = 111412.84 * Math.cos(lat0Rad)
+    - 93.5 * Math.cos(3 * lat0Rad) + 0.118 * Math.cos(5 * lat0Rad);
+  camE = (lon - originLon) * metersPerDegLon;
+  camN = (lat - originLat) * metersPerDegLat;
+  cameraMode = 2; // temporary free view; do not overwrite the saved follow mode
+  mapRotation = 0;
+  _cosRR = 1; _sinRR = 0;
+}
+window.geoportalCenterAt = function (latitude, longitude) {
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+      || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) return false;
+  if (originLat === 0 && originLon === 0) {
+    _geoportalPendingCenter = { latitude, longitude };
+    originLat = latitude; originLon = longitude;
+    camE = 0; camN = 0;
+    cameraMode = 2; mapRotation = 0;
+    _cosRR = 1; _sinRR = 0;
+    return true;
+  }
+  _geoportalPendingCenter = null;
+  applyGeoportalCenter(latitude, longitude);
+  return true;
+};
+
 const AUTO_PAN_SAFE = 0.65, AUTO_PAN_SMOOTH = 0.15;
 // Map-rotation easing (HeadingUp). ADAPTIVE: heavily damp SMALL heading errors so the
 // whole heading-up map doesn't wobble with autosteer line-holding dither, but stay
@@ -361,6 +390,11 @@ const transport = RemoteTransport.create({
     scene = s;
     window.dispatchEvent(new CustomEvent('agopenweb:scene', { detail: s }));
     originLat = s.originLat; originLon = s.originLon; // for the satellite underlay geo math
+    if (_geoportalPendingCenter) {
+      const pending = _geoportalPendingCenter;
+      _geoportalPendingCenter = null;
+      applyGeoportalCenter(pending.latitude, pending.longitude);
+    }
     if (isFollowMode() && (!tick || !tick.pose) && s.boundaries.length && s.boundaries[0].length) {
       const r = s.boundaries[0];
       camE = r.reduce((a, p) => a + p.e, 0) / r.length;
