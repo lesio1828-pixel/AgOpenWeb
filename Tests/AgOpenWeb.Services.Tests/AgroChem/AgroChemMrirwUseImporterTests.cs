@@ -36,7 +36,7 @@ public sealed class AgroChemMrirwUseImporterTests
     [Test]
     public void ImportCsv_ImportsSemicolonSeparatedOfficialUseExport()
     {
-        var csv = string.Join(";", Headers) + "\\r\\n" +
+        var csv = string.Join(";", Headers) + "\r\n" +
             "Preparat A;R-123;31.12.2027;30.06.2027;31.12.2027;Herbicyd;substancja X;Kukurydza;chwasty;1 l/ha;BBCH 12-18;grupa;nie;oprysk;brak;użytkownik profesjonalny;nie;nie";
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(csv));
         var result = AgroChemMrirwUseImporter.ImportCsv(stream, new DateOnly(2026, 12, 28));
