@@ -164,7 +164,7 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
 
         port.Open();
         _logger.LogInformation("Magnum Monitor adapter opened on {Port}.", portName);
-        port.WriteLine("{\\"type\\":\\"hello\\",\\"device\\":\\"agopengps\\",\\"protocol\\":1}");
+        port.WriteLine("{\"type\":\"hello\",\"device\":\"agopengps\",\"protocol\":1}");
 
         var deadline = DateTimeOffset.UtcNow + HandshakeTimeout;
         var handshakeCompleted = false;
