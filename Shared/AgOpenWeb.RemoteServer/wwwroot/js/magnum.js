@@ -59,7 +59,7 @@
       const response = await fetch('/api/agrochem/treatments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(record) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Błąd zapisu');
-      result.textContent = 'Zabieg zapisany w ewidencji. Kontrola etykiety pozostaje NIEPOTWIERDZONA.';
+      result.textContent = 'Zabieg zapisany w ewidencji. Kontrola etykiety pozostaje NIEPOTWIERDZONA.';\n      refreshAgroTreatments();
     } catch (error) { result.textContent = 'Nie udało się zapisać zabiegu: ' + error.message; }
   });
   document.getElementById('module-geoportal')?.addEventListener('pointerdown', e => { e.stopPropagation(); message.textContent = 'Geoportal: następny etap obejmie wyszukiwanie działek, pobieranie granic i wybór działek na mapie.'; });
@@ -103,6 +103,19 @@
     }
   }
 
+  async function refreshAgroTreatments() {
+    try {
+      const response = await fetch('/api/agrochem/treatments', { cache: 'no-store' });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const records = await response.json();
+      const status = document.getElementById('ag-treatment-status');
+      if (status) status.textContent = 'Ewidencja zabiegów: ' + records.length + ' zapisanych';
+    } catch (error) {
+      const status = document.getElementById('ag-treatment-status');
+      if (status) status.textContent = 'Nie można odczytać ewidencji: ' + error.message;
+    }
+  }
+  refreshAgroTreatments();
   async function refreshAgroProducts() {
     try {
       const response = await fetch('/api/agrochem/products', { cache: 'no-store' });
