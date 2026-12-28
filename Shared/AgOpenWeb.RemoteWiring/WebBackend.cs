@@ -8,6 +8,7 @@ using AgOpenWeb.Models.Configuration;
 using AgOpenWeb.Models.State;
 using AgOpenWeb.Services;
 using AgOpenWeb.Services.Interfaces;
+using AgOpenWeb.Services.Magnum;
 using AgOpenWeb.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -81,7 +82,7 @@ public sealed class WebBackend
             sp.GetRequiredService<ISettingsService>(),
             sp.GetRequiredService<IVehicleProfileService>(),
             sp.GetRequiredService<IPersistentStateService>(),
-            sp.GetService<INtripClientService>()).ConfigureAwait(false);
+            sp.GetService<INtripClientService>(), magnumTelemetry: sp.GetService<MagnumTelemetryStore>()).ConfigureAwait(false);
 
         // Wire on the host loop so the command handler runs serialized with the render-pull /
         // status timers, exactly as the Avalonia UI thread did in the old windowed build.
