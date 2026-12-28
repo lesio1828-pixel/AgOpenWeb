@@ -23,6 +23,7 @@ using AgOpenWeb.Services;
 using AgOpenWeb.Services.Interfaces;
 using AgOpenWeb.Services.Magnum;
 using AgOpenWeb.Services.AgroChem;
+using AgOpenWeb.Services.Geoportal;
 using AgOpenWeb.Models.AgroChem;
 using System.Text.Json;
 
@@ -543,18 +544,41 @@ public sealed class RemoteServerHost
                     .Where(x => x.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Take(11).ToArray();
                 if (ids.Length < 2 || ids.Length > 10 || ids.Any(x => x.Length > 100))
                     throw new ArgumentException("Łączenie wymaga od 2 do 10 identyfikatorów działek.");
-                var url = "https://uldk.gugik.gov.pl/?request=GetAggregateArea&id=" +
-                    Uri.EscapeDataString(string.Join(",", ids)) + "&result=geom_wkt&srid=4326";
-                var body = await GeoportalHttp.GetStringAsync(url).ConfigureAwait(false);
-                var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                if (lines.Length < 2 || lines[0] != "0")
-                    throw new ArgumentException("ULDK nie zwrócił geometrii połączonego obszaru.");
-                return SimpleWebServer.Response.Text(JsonSerializer.Serialize(new { geometryWkt = lines[1], parcelIds = ids }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
+
+                var parcelWkts = new List<string>(ids.Length);
+                foreach (var id in ids)
+                {
+                    var url = "https://uldk.gugik.gov.pl/?request=GetParcelByIdOrNr&id=" +
+                        Uri.EscapeDataString(id) + "&result=geom_wkt&srid=4326";
+                    var body = await GeoportalHttp.GetStringAsync(url).ConfigureAwait(false);
+                    var lines = body.Split(new[] { '\\r', '\\n' },
+                        StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    if (lines.Length < 2 || !int.TryParse(lines[0], System.Globalization.NumberStyles.Integer,
+                        System.Globalization.CultureInfo.InvariantCulture, out var count) || count <= 0)
+                        throw new ArgumentException("ULDK nie znalazł działki: " + id);
+                    if (count > 1)
+                        throw new ArgumentException("Identyfikator „" + id +
+                            "” wskazuje kilka działek. Użyj pełnego identyfikatora TERYT.");
+                    var wkt = lines[1].Split('|')[0].Trim();
+                    if (string.IsNullOrWhiteSpace(wkt))
+                        throw new ArgumentException("ULDK nie zwrócił geometrii działki: " + id);
+                    parcelWkts.Add(wkt);
+                }
+
+                var mergedWkt = GeoportalParcelMerger.MergeAdjacentParcels(parcelWkts);
+                return SimpleWebServer.Response.Text(JsonSerializer.Serialize(
+                    new { geometryWkt = mergedWkt, parcelIds = ids },
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
             }
-            catch (Exception ex) when (ex is ArgumentException or JsonException or HttpRequestException or TaskCanceledException)
+            catch (Exception ex) when (ex is ArgumentException or JsonException or HttpRequestException
+                or TaskCanceledException or FormatException or InvalidOperationException)
             {
-                var error = new { error = ex is TaskCanceledException ? "Przekroczono czas odpowiedzi ULDK." : ex.Message };
-                return new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore);
+                var error = new
+                {
+                    error = ex is TaskCanceledException ? "Przekroczono czas odpowiedzi ULDK." : ex.Message
+                };
+                return new SimpleWebServer.Response(400, "application/json",
+                    System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore);
             }
         });
         server.MapGet("/api/magnum", () =>
