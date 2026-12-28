@@ -89,6 +89,82 @@ public static class AgroChemMrirwUseImporter
         return new(records, errors);
     }
 
+    public static AgroChemMrirwImportResult ImportCsv(Stream input, DateOnly retrievedOn)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        string csv;
+        using (var reader = new StreamReader(input, new UTF8Encoding(false, true), true, 4096, leaveOpen: true))
+            csv = reader.ReadToEnd();
+        List<List<string>> rows;
+        try { rows = ParseCsvRows(csv); }
+        catch (FormatException ex) { return new([], ["Błąd składni CSV MRiRW: " + ex.Message]); }
+        if (rows.Count == 0) return new([], ["Plik CSV MRiRW jest pusty."]);
+        var headers = rows[0].Select((name, index) => (Name: name.Trim().TrimStart('\uFEFF'), Index: index)).ToArray();
+        if (headers.Any(x => x.Name.Length == 0)) return new([], ["Eksport MRiRW zawiera pustą nazwę kolumny."]);
+        if (headers.GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
+            return new([], ["Eksport MRiRW zawiera powtórzone kolumny."]);
+        var map = headers.ToDictionary(x => x.Name, x => x.Index, StringComparer.OrdinalIgnoreCase);
+        var missing = RequiredHeaders.Where(x => !map.ContainsKey(x)).ToArray();
+        if (missing.Length > 0) return new([], ["To nie jest rozpoznany eksport zastosowań MRiRW. Brak kolumn: " + string.Join(", ", missing)]);
+        var records = new List<AgroChemMrirwUseRecord>();
+        var errors = new List<string>();
+        for (var i = 1; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (row.All(string.IsNullOrWhiteSpace)) continue;
+            string Get(string name) => map[name] < row.Count ? row[map[name]].Trim() : "";
+            try
+            {
+                var product = Get("nazwa"); var authorization = Get("NrZezw");
+                var crop = Get("uprawa"); var target = Get("agrofag");
+                if (product.Length == 0 || authorization.Length == 0 || crop.Length == 0 || target.Length == 0)
+                    throw new FormatException("Brak nazwy środka, numeru zezwolenia, uprawy lub agrofaga.");
+                records.Add(new(product, authorization, ParseDate(Get("TerminZezw")),
+                    ParseDate(Get("TerminDoSprzedazy")), ParseDate(Get("TerminDoStosowania")),
+                    Get("Rodzaj"), Get("Substancja_czynna"), crop, target, Get("dawka"), Get("termin"),
+                    Get("nazwa_grupy"), Get("maloobszarowe"), Get("metody_stosowania"), Get("laczne_stosowanie"),
+                    Get("zastosowanie/uzytkownik"), Get("srodek_mikrobiologiczny"),
+                    Get("stosowanie_agrolotnicze"), retrievedOn, SourceUrl));
+            }
+            catch (FormatException ex) { errors.Add($"Wiersz {i + 1}: {ex.Message}"); }
+        }
+        if (records.Count == 0 && errors.Count == 0) errors.Add("Eksport MRiRW nie zawiera rekordów.");
+        return new(records, errors);
+    }
+
+    private static List<List<string>> ParseCsvRows(string input)
+    {
+        var rows = new List<List<string>>();
+        var row = new List<string>();
+        var cell = new StringBuilder();
+        var quoted = false;
+        for (var i = 0; i < input.Length; i++)
+        {
+            var ch = input[i];
+            if (quoted)
+            {
+                if (ch == '"')
+                {
+                    if (i + 1 < input.Length && input[i + 1] == '"') { cell.Append('"'); i++; }
+                    else quoted = false;
+                }
+                else cell.Append(ch);
+                continue;
+            }
+            if (ch == '"' && cell.Length == 0) quoted = true;
+            else if (ch == ';') { row.Add(cell.ToString()); cell.Clear(); }
+            else if (ch is '\r' or '\n')
+            {
+                if (ch == '\r' && i + 1 < input.Length && input[i + 1] == '\n') i++;
+                row.Add(cell.ToString()); cell.Clear(); rows.Add(row); row = [];
+            }
+            else cell.Append(ch);
+        }
+        if (quoted) throw new FormatException("Niezamknięte pole tekstowe.");
+        if (cell.Length > 0 || row.Count > 0) { row.Add(cell.ToString()); rows.Add(row); }
+        return rows;
+    }
+
     private static DateOnly? ParseDate(string value)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
