@@ -109,7 +109,7 @@
       target: document.getElementById('ag-target').value.trim(),
       doseUnit: document.getElementById('ag-unit').value,
       dosePerHa: number('ag-dose'),
-      applicationDate: new Date().toLocaleDateString('en-CA'),
+      applicationDate: (() => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); })(),
       bbch: bbchText ? Number(bbchText) : null,
       previousApplications: document.getElementById('ag-previous-dates').value.split(',').map(x => x.trim()).filter(Boolean),
       applicationHistoryComplete: document.getElementById('ag-history-complete').checked,
