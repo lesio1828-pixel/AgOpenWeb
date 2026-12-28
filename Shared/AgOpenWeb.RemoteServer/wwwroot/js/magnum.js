@@ -140,7 +140,7 @@
   // Geodesic area on a spherical Earth; WKT coordinates are longitude/latitude in EPSG:4326.
   // For each polygon, subtract interior rings (holes) from the exterior ring.
   function geoportalRingAreaHa(coordinates) {
-    const points = coordinates.split(',').map(pair => pair.trim().split(/\\s+/).map(Number));
+    const points = coordinates.split(',').map(pair => pair.trim().split(/\s+/).map(Number));
     if (points.length < 4 || points.some(p => p.length < 2 || !Number.isFinite(p[0]) || !Number.isFinite(p[1]))) return null;
     const radius = 6371008.8;
     let sum = 0;
@@ -161,7 +161,7 @@
     if (!components.length) return null;
     let total = 0;
     for (const component of components) {
-      const rings = [...component.wkt.matchAll(/\\(([^()]+)\\)/g)].map(match => geoportalRingAreaHa(match[1]));
+      const rings = [...component.wkt.matchAll(/\(([^()]+)\)/g)].map(match => geoportalRingAreaHa(match[1]));
       if (!rings.length || rings.some(area => area == null)) return null;
       total += Math.max(0, rings[0] - rings.slice(1).reduce((sum, area) => sum + area, 0));
     }
