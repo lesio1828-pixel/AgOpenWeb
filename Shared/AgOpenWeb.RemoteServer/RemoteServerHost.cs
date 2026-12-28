@@ -449,7 +449,7 @@ public sealed class RemoteServerHost
                         Uri.EscapeDataString(id) +
                         "&result=id,voivodeship,county,commune,region,parcel,geom_wkt&srid=2180";
                     var body = await GeoportalHttp.GetStringAsync(url).ConfigureAwait(false);
-                    var lines = body.Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                     if (lines.Length < 2 || !int.TryParse(lines[0], out var count) || count <= 0)
                     {
                         results.Add(new { query = id, found = false, message = "Nie znaleziono działki w ULDK." });
@@ -489,7 +489,7 @@ public sealed class RemoteServerHost
                 var url = "https://uldk.gugik.gov.pl/?request=GetAggregateArea&id=" +
                     Uri.EscapeDataString(string.Join(",", ids)) + "&result=geom_wkt&srid=2180";
                 var body = await GeoportalHttp.GetStringAsync(url).ConfigureAwait(false);
-                var lines = body.Split(new[] { '\\r', '\\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                 if (lines.Length < 2 || lines[0] != "0")
                     throw new ArgumentException("ULDK nie zwrócił geometrii połączonego obszaru.");
                 return SimpleWebServer.Response.Text(JsonSerializer.Serialize(new { geometryWkt = lines[1], parcelIds = ids }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
