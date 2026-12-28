@@ -238,7 +238,7 @@
     askReplaceOuter(() => {
       sendRing(rings[0], false);
       for (const hole of rings.slice(1)) sendRing(hole, true);
-      geoAggregateStatus.textContent = 'Wysłano granicę z ' + rings[0].length + ' punktów i ' + (rings.length - 1) + ' granicami wewnętrznymi. Sprawdź obrys na mapie.';
+      geoAggregateStatus.textContent = 'Polecenia zapisu wysłane: obrys zewnętrzny (' + rings[0].length + ' punktów) oraz ' + (rings.length - 1) + ' granic wewnętrznych. Czekaj na potwierdzenie zapisu w AgOpenWeb.';
     });
   });
   close.addEventListener('pointerdown', e => { e.stopPropagation(); panel.hidden = true; });
