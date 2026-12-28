@@ -3,6 +3,7 @@
   const panel = document.getElementById('magnum-panel');
   const open = document.getElementById('ln-modules');
   const close = document.getElementById('mag-close');
+  const magPopoutButton = document.getElementById('mag-popout');
   const modules = document.getElementById('modules-panel');
   const modulesClose = document.getElementById('modules-close');
   const message = document.getElementById('module-message');
@@ -22,6 +23,26 @@
     fuel: { enabled: 'mag-alarm-fuel-enabled', limit: 'mag-alarm-fuel-limit', key: 'fuel' }
   };
   if (!panel || !open || !close) return;
+  const magnumOnly = new URLSearchParams(window.location.search).get('magnumMonitorOnly') === '1';
+  if (magnumOnly) {
+    panel.hidden = false;
+    document.body.classList.add('magnum-popout');
+    document.body.appendChild(panel);
+    for (const child of document.body.children) {
+      if (child !== panel) child.hidden = true;
+    }
+    if (magPopoutButton) magPopoutButton.hidden = true;
+  }
+  magPopoutButton?.addEventListener('click', () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('magnumMonitorOnly', '1');
+    const popup = window.open(url.toString(), 'AgOpenWebMagnumMonitor',
+      'popup=yes,width=620,height=850,resizable=yes,scrollbars=yes');
+    if (!popup) {
+      const status = document.getElementById('mag-updated');
+      if (status) status.textContent = 'Przeglądarka zablokowała wyskakujące okno. Zezwól na popupy dla AgOpenWeb.';
+    }
+  });
   const appliedDate = document.getElementById('ag-applied-date');
   if (appliedDate && !appliedDate.value) {
     const today = new Date();
@@ -752,7 +773,11 @@
       geoAggregateStatus.textContent = 'Wysłano polecenia zapisu wybranej części: obrys zewnętrzny (' + rings[0].length + ' punktów) oraz ' + (rings.length - 1) + ' granic wewnętrznych. Czekaj na potwierdzenie zapisu w AgOpenWeb. Pozostałe części MULTIPOLYGON wymagają osobnych pól.';
     });
   });
-  close.addEventListener('pointerdown', e => { e.stopPropagation(); panel.hidden = true; });
+  close.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    if (magnumOnly) window.close();
+    else panel.hidden = true;
+  });
   const put = (id, value, digits = 0) => {
     const el = document.getElementById(id);
     el.textContent = value == null ? '—' : (typeof value === 'number' ? value.toFixed(digits) : value);
