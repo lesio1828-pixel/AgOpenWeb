@@ -1314,8 +1314,9 @@
   fetch('/api/agrochem/mrirw-use/catalog', { cache: 'no-store' }).then(response => response.json())
     .then(data => {
       const status = document.getElementById('ag-mrirw-search-results');
-      if (status) status.textContent = 'Baza zastosowań MRiRW: ' + data.count + ' rekordów. ' +
-        (data.count ? 'Wpisz preparat, uprawę, agrofaga lub substancję i wybierz Szukaj.' : 'Zaimportuj eksport XLSX MRiRW.');
+      if (status) status.textContent = 'Baza zastosowań MRiRW: ' + data.count + ' rekordów · ' +
+        (data.productCount || 0) + ' nazw środków z rejestru. ' +
+        (data.count ? 'Wpisz preparat, uprawę, agrofaga lub substancję i wybierz Szukaj.' : 'Pobierz pakiet MRiRW lub zaimportuj eksport XLSX/CSV.');
     }).catch(() => {});
   async function refreshAgroCatalog() {
     try {
