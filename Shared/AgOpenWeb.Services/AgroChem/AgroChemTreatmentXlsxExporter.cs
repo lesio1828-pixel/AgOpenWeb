@@ -58,14 +58,15 @@ public static class AgroChemTreatmentXlsxExporter
     {
         var rows = new List<object?[]>
         {
-            ["Data zabiegu", "Pole", "Działki Geoportalu", "Uprawa", "Preparat", "Agrofag / cel", "BBCH", "Powierzchnia ha", "Metoda pomiaru", "Kontrola etykiety", "Historia wcześniejszych zabiegów kompletna", "Dodatkowe wcześniejsze daty"]
+            ["Data zabiegu", "Pole", "Działki Geoportalu", "Uprawa", "Preparat", "Agrofag / cel", "BBCH", "Powierzchnia ha", "Metoda pomiaru", "Kontrola etykiety", "Historia wcześniejszych zabiegów kompletna", "Dodatkowe wcześniejsze daty", "Ślad GPS kompletny"]
         };
         foreach (var r in records.OrderBy(x => x.AppliedAt))
             rows.Add([r.AppliedAt.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),
                 r.FieldName, string.Join(", ", r.GeoportalParcelIds ?? Array.Empty<string>()), r.Crop, r.Product,
                 r.Target, r.Bbch, r.AreaHa, r.AreaMeasurementMethod, r.LabelVerification,
                 r.ApplicationHistoryComplete ? "TAK" : "NIE",
-                string.Join(", ", (r.AdditionalPreviousApplications ?? Array.Empty<DateOnly>()).Select(x => x.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)))]);
+                string.Join(", ", (r.AdditionalPreviousApplications ?? Array.Empty<DateOnly>()).Select(x => x.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))),
+                r.CoverageTrackPointsTruncated ? "NIE — limit próbek" : "TAK"]);
         return rows;
     }
 
@@ -88,7 +89,7 @@ public static class AgroChemTreatmentXlsxExporter
     {
         var rows = new List<object?[]>
         {
-            ["Data zabiegu", "Pole", "Preparat", "Easting lokalny m", "Northing lokalny m", "Nowy odcinek", "Typ danych"]
+            ["Data zabiegu", "Pole", "Preparat", "Easting lokalny m", "Northing lokalny m", "Nowy odcinek", "Ślad kompletny", "Typ danych"]
         };
         foreach (var r in records.OrderBy(x => x.AppliedAt))
         {
@@ -96,6 +97,7 @@ public static class AgroChemTreatmentXlsxExporter
                 rows.Add([r.AppliedAt.ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture),
                     r.FieldName, r.Product, point.Easting, point.Northing,
                     point.StartsNewSegment ? "TAK" : "NIE",
+                    r.CoverageTrackPointsTruncated ? "NIE — limit próbek" : "TAK",
                     "Ślad przejazdu GPS — nie potwierdza przepływu cieczy ani rzeczywistego pokrycia"]);
         }
         return rows;
