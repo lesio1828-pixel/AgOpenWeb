@@ -8,7 +8,7 @@
   const message = document.getElementById('module-message');
   const agroPanel = document.getElementById('agrochem-panel');
   if (!panel || !open || !close) return;
-  open.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = !modules.hidden; panel.hidden = true; if (geoPanel) geoPanel.hidden = true; });
+  open.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = !modules.hidden; panel.hidden = true; if (geoPanel) endMapTap(); geoPanel.hidden = true; });
   modulesClose?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; });
   document.getElementById('module-magnum')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; agroPanel.hidden = true; if (geoPanel) geoPanel.hidden = true; panel.hidden = false; });
   document.getElementById('module-agrochem')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; panel.hidden = true; if (geoPanel) geoPanel.hidden = true; agroPanel.hidden = false; });
@@ -80,7 +80,7 @@
   }
   document.getElementById('module-geoportal')?.addEventListener('pointerdown', e => {
     e.stopPropagation();
-    modules.hidden = true; panel.hidden = true; agroPanel.hidden = true; geoPanel.hidden = false;
+    endMapTap(); modules.hidden = true; panel.hidden = true; agroPanel.hidden = true; geoPanel.hidden = false;
   });
   document.getElementById('geoportal-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); geoPanel.hidden = true; });
   geoResults?.addEventListener('change', updateGeoActions);
