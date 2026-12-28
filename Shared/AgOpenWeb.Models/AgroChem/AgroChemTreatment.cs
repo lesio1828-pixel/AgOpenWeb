@@ -22,6 +22,9 @@ public sealed record AgroChemTreatmentCalculation(
     decimal TotalWaterLitres,
     decimal EffectiveSprayWidthMetres);
 
+/// <summary>One sampled vehicle position in the field-local AgOpenWeb metre grid; not a liquid-flow sensor.</summary>
+public sealed record AgroChemGpsTrackPoint(double Easting, double Northing, bool StartsNewSegment = false);
+
 /// <summary>Persistable treatment record. LabelVerification defaults to NOT_VERIFIED.</summary>
 public sealed record AgroChemTreatmentRecord(
     DateTimeOffset AppliedAt,
@@ -47,4 +50,5 @@ public sealed record AgroChemTreatmentRecord(
     decimal? CoverageAreaHa = null,
     DateTimeOffset? CoverageStartedAt = null,
     DateTimeOffset? CoverageEndedAt = null,
-    string? CoverageMeasurementMethod = null);
+    string? CoverageMeasurementMethod = null,
+    IReadOnlyList<AgroChemGpsTrackPoint>? CoverageTrackPoints = null);
