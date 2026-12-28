@@ -32,6 +32,7 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
     private readonly ILogger<MagnumSerialMonitorService> _logger;
     private string? _portName;
     private CancellationTokenSource? _activeConnection;
+    private bool _handshakeComplete;
 
     public MagnumSerialMonitorService(
         MagnumTelemetryStore store,
@@ -46,6 +47,11 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
     public string? SelectedPort
     {
         get { lock (_sync) return _portName; }
+    }
+
+    public bool IsConnected
+    {
+        get { lock (_sync) return _handshakeComplete; }
     }
 
     public IReadOnlyList<string> GetAvailablePorts()
@@ -86,6 +92,7 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
                 return true;
 
             _portName = normalized;
+            _handshakeComplete = false;
             SavePreferredPort(normalized);
             _store.Clear();
             _activeConnection?.Cancel();
@@ -171,6 +178,7 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
                 connectionCancelled = connection.IsCancellationRequested;
                 lock (_sync)
                 {
+                    _handshakeComplete = false;
                     if (ReferenceEquals(_activeConnection, connection))
                         _activeConnection = null;
                 }
@@ -222,6 +230,7 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
                 message.Device == "magnum-monitor" && message.Protocol == 1)
             {
                 handshakeCompleted = true;
+                lock (_sync) _handshakeComplete = true;
                 _logger.LogInformation("Magnum Monitor handshake completed on {Port}.", portName);
                 break;
             }
@@ -233,10 +242,17 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
             throw new TimeoutException("Magnum Monitor did not complete its protocol handshake.");
         }
 
+        DateTimeOffset? lastTelemetryUtc = null;
         while (!cancellationToken.IsCancellationRequested)
         {
             var line = await ReadLineAsync(port, cancellationToken).ConfigureAwait(false);
-            if (line is null) continue;
+            if (line is null)
+            {
+                if (lastTelemetryUtc.HasValue &&
+                    DateTimeOffset.UtcNow - lastTelemetryUtc.Value > TimeSpan.FromSeconds(10))
+                    throw new TimeoutException("Brak telemetrii z adaptera przez ponad 10 sekund.");
+                continue;
+            }
 
             if (!MagnumTelemetryProtocol.TryParse(line, out var message, out var error))
             {
@@ -245,7 +261,10 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
             }
 
             if (message?.Type == MagnumMessageType.Telemetry && message.Telemetry is not null)
+            {
+                lastTelemetryUtc = message.Telemetry.ReceivedAtUtc;
                 _store.Add(message.Telemetry);
+            }
         }
     }
 
