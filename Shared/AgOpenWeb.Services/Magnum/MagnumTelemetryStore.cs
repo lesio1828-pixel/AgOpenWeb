@@ -11,7 +11,7 @@ namespace AgOpenWeb.Services.Magnum;
 /// Thread-safe, bounded in-memory telemetry snapshot with a persistent CSV history
 /// and an engine-runtime counter based only on consecutive fresh RPM samples.
 /// </summary>
-public sealed class MagnumTelemetryStore
+public sealed class MagnumTelemetryStore : IDisposable
 {
     public const int DefaultCapacity = 600;
     private const int EngineRunningRpmThreshold = 500;
@@ -110,6 +110,13 @@ public sealed class MagnumTelemetryStore
                 return CsvHeader + Environment.NewLine;
             }
         }
+    }
+
+    /// <summary>Flushes the accumulated engine runtime when the host is shutting down.</summary>
+    public void Dispose()
+    {
+        lock (_sync)
+            SaveEngineHours();
     }
 
     /// <summary>Clears the live snapshot when the selected adapter changes; persisted history and hours remain.</summary>
