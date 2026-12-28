@@ -956,12 +956,18 @@ public sealed class RemoteServerHost
                 return Task.FromResult(new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes("{\"error\":\"Invalid JSON\"}"), noStore));
             }
         });
-        server.MapPost("/api/agrochem/treatments", 32 * 1024, req =>
+        server.MapPost("/api/agrochem/treatments", 1024 * 1024, req =>
         {
             try
             {
                 var record = JsonSerializer.Deserialize<AgroChemTreatmentRecord>(req.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web));
                 if (record is null) throw new ArgumentException("Brak danych zabiegu.");
+                if (record.CoverageTrackPoints is { Count: > 10_000 })
+                    throw new ArgumentException("Ślad GPS przekracza limit 10 000 punktów.");
+                if (record.CoverageTrackPoints is { Count: > 0 } trackPoints
+                    && trackPoints.Any(point => !double.IsFinite(point.Easting) || !double.IsFinite(point.Northing)
+                        || Math.Abs(point.Easting) > 10_000_000 || Math.Abs(point.Northing) > 10_000_000))
+                    throw new ArgumentException("Ślad GPS zawiera nieprawidłowe współrzędne.");
                 if (agroChemTreatments is null) throw new InvalidOperationException("Ewidencja zabiegów jest niedostępna.");
                 if (agroChemCatalog is null) throw new InvalidOperationException("Katalog etykiet jest niedostępny.");
                 var storedPreviousApplications = agroChemTreatments.GetPreviousApplicationDates(
@@ -987,8 +993,11 @@ public sealed class RemoteServerHost
                         System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(rejected, new JsonSerializerOptions(JsonSerializerDefaults.Web))), noStore));
                 }
                 var verifiedRecord = record with { LabelVerification = validation.Status };
+                var gpsOverlap = verifiedRecord.CoverageTrackPoints is { Count: >= 2 } points
+                    ? AgroChemGpsOverlapAnalyzer.Analyze(points, (double)verifiedRecord.EffectiveSprayWidthMetres)
+                    : null;
                 agroChemTreatments.Add(verifiedRecord);
-                var accepted = new { saved = true, labelVerification = validation.Status, issues = validation.Issues };
+                var accepted = new { saved = true, labelVerification = validation.Status, issues = validation.Issues, gpsOverlap };
                 return Task.FromResult(SimpleWebServer.Response.Text(
                     JsonSerializer.Serialize(accepted, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
             }
