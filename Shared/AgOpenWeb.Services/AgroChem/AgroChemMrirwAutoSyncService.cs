@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -29,8 +28,8 @@ public sealed class AgroChemMrirwAutoSyncService
         if (imported.Records.Count == 0 || imported.Errors.Count > 0)
             throw new InvalidDataException("Pobrano plik MRiRW, ale nie udało się bezpiecznie zaimportować całości: "
                 + string.Join(" | ", imported.Errors.Take(8)));
-        _store.Replace(imported.Records);
         SaveSourceCopy(bytes);
+        _store.Replace(imported.Records);
         return new(imported.Records.Count, bytes.LongLength, retrievedOn, workbookUrl.AbsoluteUri);
     }
 
