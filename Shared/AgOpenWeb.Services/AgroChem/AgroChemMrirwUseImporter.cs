@@ -186,21 +186,33 @@ public sealed class AgroChemMrirwUseStore
     private readonly object _gate = new();
     private readonly string _path;
     private AgroChemMrirwUseRecord[] _records = [];
+    private readonly string _registerPath;
+    private string[] _registerProductNames = [];
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     public AgroChemMrirwUseStore() : this(Path.Combine(AppDataRoot.Documents, "AgroChem", "mrirw-use-search.json")) { }
     public AgroChemMrirwUseStore(string path)
     {
         _path = path ?? throw new ArgumentNullException(nameof(path));
-        if (!File.Exists(path)) return;
-        try { _records = JsonSerializer.Deserialize<AgroChemMrirwUseRecord[]>(File.ReadAllText(path), JsonOptions) ?? []; }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { _records = []; }
+        var directory = Path.GetDirectoryName(_path) ?? AppDataRoot.Documents;
+        _registerPath = Path.Combine(directory, "mrirw-register-products.json");
+        if (File.Exists(path))
+        {
+            try { _records = JsonSerializer.Deserialize<AgroChemMrirwUseRecord[]>(File.ReadAllText(path), JsonOptions) ?? []; }
+            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { _records = []; }
+        }
+        if (File.Exists(_registerPath))
+        {
+            try { _registerProductNames = JsonSerializer.Deserialize<string[]>(File.ReadAllText(_registerPath), JsonOptions) ?? []; }
+            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { _registerProductNames = []; }
+        }
     }
     public int Count { get { lock (_gate) return _records.Length; } }
     public IReadOnlyList<string> GetProductNames()
     {
         lock (_gate)
-            return _records.Select(x => x.ProductName).Where(x => !string.IsNullOrWhiteSpace(x))
+            return _registerProductNames.Concat(_records.Select(x => x.ProductName))
+                .Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).ToArray();
     }
@@ -219,6 +231,32 @@ public sealed class AgroChemMrirwUseStore
     }
     private static bool Contains(string? value, string term) =>
         value?.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
+    public void ReplaceRegisterProductNames(IReadOnlyList<string> productNames)
+    {
+        ArgumentNullException.ThrowIfNull(productNames);
+        if (productNames.Count > 100_000) throw new ArgumentException("Przekroczono limit 100 000 nazw środków.");
+        var next = productNames.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        lock (_gate)
+        {
+            var directory = Path.GetDirectoryName(_registerPath);
+            if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+            if (File.Exists(_registerPath) && !string.IsNullOrEmpty(directory))
+            {
+                var archiveDirectory = Path.Combine(directory, "archive");
+                Directory.CreateDirectory(archiveDirectory);
+                var archiveName = "mrirw-register-products-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture) + ".json";
+                File.Copy(_registerPath, Path.Combine(archiveDirectory, archiveName), overwrite: false);
+            }
+            var temp = _registerPath + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(next, JsonOptions), new UTF8Encoding(false));
+            if (File.Exists(_registerPath)) File.Move(temp, _registerPath, overwrite: true);
+            else File.Move(temp, _registerPath);
+            _registerProductNames = next;
+        }
+    }
+
     public void Replace(IReadOnlyList<AgroChemMrirwUseRecord> records)
     {
         ArgumentNullException.ThrowIfNull(records);
