@@ -2,19 +2,18 @@
 // Copyright (C) 2024-2026 AgOpenWeb Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-using System.Globalization;
 using System.Text.Json;
 using AgOpenWeb.Models.Magnum;
 
 namespace AgOpenWeb.Services.Magnum;
 
-internal enum MagnumMessageType
+public enum MagnumMessageType
 {
     Hello,
     Telemetry
 }
 
-internal sealed record MagnumProtocolMessage(
+public sealed record MagnumProtocolMessage(
     MagnumMessageType Type,
     string? Device = null,
     int? Protocol = null,
@@ -24,12 +23,12 @@ internal sealed record MagnumProtocolMessage(
 /// Validates newline-delimited JSON messages from the USB Magnum Monitor adapter.
 /// This class only decodes data; it does not open a serial port or assume sensors exist.
 /// </summary>
-internal static class MagnumTelemetryProtocol
+public static class MagnumTelemetryProtocol
 {
     private const int MaximumLineLength = 4096;
     private const string ExpectedDevice = "magnum-monitor";
 
-    internal static bool TryParse(string? line, out MagnumProtocolMessage? message, out string? error)
+    public static bool TryParse(string? line, out MagnumProtocolMessage? message, out string? error)
     {
         message = null;
         error = null;
