@@ -566,7 +566,7 @@ public sealed class RemoteServerHost
         {
             if (magnumSerialControl is null)
                 return Task.FromResult(new SimpleWebServer.Response(503, "application/json",
-                    System.Text.Encoding.UTF8.GetBytes("{\\"error\\":\\"Sterowanie portem COM jest niedostępne na tej platformie.\\"}"), noStore));
+                    System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = "Sterowanie portem COM jest niedostępne na tej platformie." })), noStore));
             try
             {
                 using var document = JsonDocument.Parse(req.Body);
@@ -593,7 +593,7 @@ public sealed class RemoteServerHost
         {
             if (magnumSerialControl is null)
                 return Task.FromResult(new SimpleWebServer.Response(503, "application/json",
-                    System.Text.Encoding.UTF8.GetBytes("{\\"error\\":\\"Sterowanie portem COM jest niedostępne na tej platformie.\\"}"), noStore));
+                    System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = "Sterowanie portem COM jest niedostępne na tej platformie." })), noStore));
             magnumSerialControl.TrySelectPort(null, out _);
             return Task.FromResult(SimpleWebServer.Response.Text(
                 JsonSerializer.Serialize(new { selectedPort = (string?)null, message = "Rozłączono adapter." }),
