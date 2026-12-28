@@ -27,6 +27,7 @@ using AgOpenWeb.Models.State;
 using AgOpenWeb.Desktop.Services;
 using AgOpenWeb.Services.Threading;
 using AgOpenWeb.Services.Magnum;
+using AgOpenWeb.Services.AgroChem;
 
 namespace AgOpenWeb.Desktop.DependencyInjection;
 
@@ -50,6 +51,7 @@ public static class ServiceCollectionExtensions
         // Magnum USB telemetry is desktop-host-only (System.IO.Ports is not cross-platform
         // shared service code). The adapter stays dormant until AGOPENWEB_MAGNUM_PORT is set.
         services.AddSingleton<MagnumTelemetryStore>();
+        services.AddSingleton<AgroChemLabelCatalog>();
         services.AddHostedService<MagnumSerialMonitorService>();
 
         services.AddSingleton<ILocalNetworkInfoProvider, SystemLocalNetworkInfoProvider>();
