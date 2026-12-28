@@ -22,6 +22,25 @@ public sealed class AgroChemMrirwRegisterImporterTests
         Assert.That(names, Is.EqualTo(new[] { "Preparat A", "Preparat B" }));
     }
 
+    [Test]
+    public void RegisterProductNames_ArePersistedForProductAutocomplete()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "AgroChemRegisterTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "mrirw-use-search.json");
+        try
+        {
+            var store = new AgroChemMrirwUseStore(path);
+            store.ReplaceRegisterProductNames(["Preparat A", "Preparat B", "Preparat A"]);
+            var reloaded = new AgroChemMrirwUseStore(path);
+            Assert.That(reloaded.GetProductNames(), Is.EqualTo(new[] { "Preparat A", "Preparat B" }));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static MemoryStream CreateWorkbook(params string[][] rows)
     {
         var stream = new MemoryStream();
