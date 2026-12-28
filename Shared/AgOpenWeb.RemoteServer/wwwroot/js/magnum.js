@@ -8,10 +8,10 @@
   const message = document.getElementById('module-message');
   const agroPanel = document.getElementById('agrochem-panel');
   if (!panel || !open || !close) return;
-  open.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = !modules.hidden; panel.hidden = true; });
+  open.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = !modules.hidden; panel.hidden = true; if (geoPanel) geoPanel.hidden = true; });
   modulesClose?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; });
-  document.getElementById('module-magnum')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; agroPanel.hidden = true; panel.hidden = false; });
-  document.getElementById('module-agrochem')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; panel.hidden = true; agroPanel.hidden = false; });
+  document.getElementById('module-magnum')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; agroPanel.hidden = true; if (geoPanel) geoPanel.hidden = true; panel.hidden = false; });
+  document.getElementById('module-agrochem')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; panel.hidden = true; if (geoPanel) geoPanel.hidden = true; agroPanel.hidden = false; });
   document.getElementById('agrochem-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); agroPanel.hidden = true; });
   document.getElementById('ag-calculate')?.addEventListener('click', async () => {
     const result = document.getElementById('ag-result');
