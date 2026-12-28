@@ -7,37 +7,123 @@ using AgOpenWeb.Services;
 
 namespace AgOpenWeb.Services.AgroChem;
 
-/// <summary>Downloads the official MRiRW use-search workbook and replaces only the reference-use catalogue.</summary>
+/// <summary>Downloads the official MRiRW use workbook, authorization register and label ZIP.</summary>
 public sealed class AgroChemMrirwAutoSyncService
 {
-    private const string LandingPage = "https://www.gov.pl/web/rolnictwo/wyszukiwarka-srodkow-ochrony-roslin.";
-    private const long MaximumDownloadBytes = 25L * 1024 * 1024;
+    private const string UsePage = "https://www.gov.pl/web/rolnictwo/wyszukiwarka-srodkow-ochrony-roslin.";
+    private const string RegisterPage = "https://www.gov.pl/web/rolnictwo/rejestr-rodkow-ochrony-roslin";
+    private const long MaximumDownloadBytes = 150L * 1024 * 1024;
     private static readonly HttpClient Client = CreateClient();
     private readonly AgroChemMrirwUseStore _store;
+    private readonly AgroChemLabelArchiveService? _labelArchive;
 
-    public AgroChemMrirwAutoSyncService(AgroChemMrirwUseStore store) =>
+    public AgroChemMrirwAutoSyncService(
+        AgroChemMrirwUseStore store, AgroChemLabelArchiveService? labelArchive = null)
+    {
         _store = store ?? throw new ArgumentNullException(nameof(store));
+        _labelArchive = labelArchive;
+    }
 
     public async Task<AgroChemMrirwSyncResult> DownloadAndImportAsync(CancellationToken cancellationToken = default)
     {
-        var html = await RetryAsync(() => Client.GetStringAsync(LandingPage, cancellationToken), cancellationToken);
-        var workbookUrl = FindWorkbookUrl(html, LandingPage);
-        var bytes = await DownloadAsync(workbookUrl, cancellationToken);
-        using var stream = new MemoryStream(bytes, writable: false);
+        var useHtml = await RetryAsync(() => Client.GetStringAsync(UsePage, cancellationToken), cancellationToken);
+        var registerHtml = await RetryAsync(() => Client.GetStringAsync(RegisterPage, cancellationToken), cancellationToken);
+
+        var useUri = FindAttachmentUrl(useHtml, UsePage, ".xlsx", "Rejestr_zastosowanie");
+        var registerUri = FindAttachmentUrl(registerHtml, RegisterPage, ".xlsx", "rejestr_sor");
+        var labelsUri = FindAttachmentUrl(registerHtml, RegisterPage, ".zip", "etykiety");
+
+        // Download sequentially: the official labels archive can exceed 35 MB.
+        var useBytes = await DownloadAsync(useUri, cancellationToken);
+        var registerBytes = await DownloadAsync(registerUri, cancellationToken);
+        var labelsBytes = await DownloadAsync(labelsUri, cancellationToken);
+
         var retrievedOn = DateOnly.FromDateTime(DateTime.Now);
-        var imported = AgroChemMrirwUseImporter.ImportXlsx(stream, retrievedOn);
+        AgroChemMrirwImportResult imported;
+        using (var stream = new MemoryStream(useBytes, writable: false))
+            imported = AgroChemMrirwUseImporter.ImportXlsx(stream, retrievedOn);
         if (imported.Records.Count == 0 || imported.Errors.Count > 0)
-            throw new InvalidDataException("Pobrano plik MRiRW, ale nie udało się bezpiecznie zaimportować całości: "
+            throw new InvalidDataException("Nie udało się bezpiecznie odczytać bazy zastosowań MRiRW: "
                 + string.Join(" | ", imported.Errors.Take(8)));
-        SaveSourceCopy(bytes);
+
+        IReadOnlyList<string> registerProducts = [];
+        string? registerImportError = null;
+        try
+        {
+            using var stream = new MemoryStream(registerBytes, writable: false);
+            registerProducts = AgroChemMrirwRegisterImporter.ImportXlsx(stream);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or ArgumentException)
+        {
+            registerImportError = ex.Message;
+        }
+
+        var directory = Path.Combine(AppDataRoot.Documents, "AgroChem", "MRiRW");
+        Directory.CreateDirectory(directory);
+        SaveSourceFile(directory, "Rejestr_zastosowanie.xlsx", useBytes);
+        SaveSourceFile(directory, "Rejestr_srodkow.xlsx", registerBytes);
+        SaveSourceFile(directory, "Etykiety_zezwolenia_decyzje.zip", labelsBytes);
+
         _store.Replace(imported.Records);
-        return new(imported.Records.Count, bytes.LongLength, retrievedOn, workbookUrl.AbsoluteUri);
+        if (registerProducts.Count > 0)
+            _store.ReplaceRegisterProductNames(registerProducts);
+
+        var labelPdfCount = 0;
+        var labelTextCount = 0;
+        var labelEmptyCount = 0;
+        var labelErrorCount = 0;
+        long labelTextCharacters = 0;
+        string? labelIndexError = null;
+        if (_labelArchive is not null)
+        {
+            try
+            {
+                using var stream = new MemoryStream(labelsBytes, writable: false);
+                var labelResult = _labelArchive.Import(stream);
+                labelPdfCount = labelResult.PdfCount;
+                labelTextCount = labelResult.TextCount;
+                labelEmptyCount = labelResult.EmptyCount;
+                labelErrorCount = labelResult.ErrorCount;
+                labelTextCharacters = labelResult.TextCharacters;
+                if (labelResult.Errors.Count > 0)
+                    labelIndexError = string.Join(" | ", labelResult.Errors.Take(5));
+            }
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                // Source files and use/register indexes stay updated even if PDF text extraction fails.
+                labelIndexError = ex.Message;
+            }
+        }
+        else labelIndexError = "Indeks PDF nie został uruchomiony; archiwum ZIP zachowano w katalogu MRiRW.";
+
+        var metadata = string.Join(Environment.NewLine,
+            "Data pobrania: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+            "Źródło zastosowań: " + useUri.AbsoluteUri,
+            "Źródło rejestru: " + registerUri.AbsoluteUri,
+            "Źródło etykiet i decyzji: " + labelsUri.AbsoluteUri,
+            "Rekordy zastosowań: " + imported.Records.Count.ToString(CultureInfo.InvariantCulture),
+            "Nazwy środków z rejestru: " + registerProducts.Count.ToString(CultureInfo.InvariantCulture),
+            "PDF-y w archiwum: " + labelPdfCount.ToString(CultureInfo.InvariantCulture),
+            "PDF-y z tekstem: " + labelTextCount.ToString(CultureInfo.InvariantCulture),
+            "Puste/nieczytelne PDF-y: " + labelEmptyCount.ToString(CultureInfo.InvariantCulture),
+            "Błędy indeksowania PDF: " + labelErrorCount.ToString(CultureInfo.InvariantCulture),
+            "Znaki w indeksie PDF: " + labelTextCharacters.ToString(CultureInfo.InvariantCulture),
+            "Rejestr i archiwum etykiet zachowano również w oryginalnej postaci.",
+            registerImportError is null ? "" : "Błąd odczytu rejestru: " + registerImportError,
+            labelIndexError is null ? "" : "Błąd indeksu etykiet: " + labelIndexError);
+        File.WriteAllText(Path.Combine(directory, "aktualizacja.txt"), metadata, new UTF8Encoding(false));
+
+        return new(imported.Records.Count, registerProducts.Count,
+            useBytes.LongLength, registerBytes.LongLength, labelsBytes.LongLength,
+            labelPdfCount, labelTextCount, labelEmptyCount, labelErrorCount, labelTextCharacters,
+            registerImportError, labelIndexError, retrievedOn,
+            useUri.AbsoluteUri, registerUri.AbsoluteUri, labelsUri.AbsoluteUri);
     }
 
     private static HttpClient CreateClient()
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("AgOpenWeb-AgroChem/1.0");
+        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(15) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("AgOpenWeb-AgroChem/1.1");
         return client;
     }
 
@@ -50,34 +136,44 @@ public sealed class AgroChemMrirwAutoSyncService
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
             {
                 last = ex;
-                if (attempt < 3) await Task.Delay(TimeSpan.FromSeconds(attempt * 2), cancellationToken).ConfigureAwait(false);
+                if (attempt < 3)
+                    await Task.Delay(TimeSpan.FromSeconds(attempt * 3), cancellationToken).ConfigureAwait(false);
             }
         }
-        throw new HttpRequestException("Nie udało się połączyć z MRiRW po trzech próbach.", last);
+        throw new HttpRequestException("Nie udało się połączyć z oficjalnym serwisem MRiRW po trzech próbach.", last);
     }
 
-    internal static Uri FindWorkbookUrl(string html, string pageUrl)
+    internal static Uri FindWorkbookUrl(string html, string pageUrl) =>
+        FindAttachmentUrl(html, pageUrl, ".xlsx", "Rejestr_zastosowanie");
+
+    internal static Uri FindAttachmentUrl(string html, string pageUrl, string extension, string nameHint)
     {
-        var hint = Normalize("Rejestr_zastosowanie");
-        var extension = Normalize(".xlsx");
+        ArgumentNullException.ThrowIfNull(html);
+        if (!Uri.TryCreate(pageUrl, UriKind.Absolute, out var pageUri))
+            throw new ArgumentException("Nieprawidłowy adres strony MRiRW.", nameof(pageUrl));
+        var hint = Normalize(nameHint);
+        var normalizedExtension = Normalize(extension);
         foreach (Match anchor in Regex.Matches(html, "<a\\b(?<attrs>[^>]*)>(?<body>.*?)</a>",
             RegexOptions.IgnoreCase | RegexOptions.Singleline))
         {
             var attrs = anchor.Groups["attrs"].Value;
             var href = Regex.Match(attrs, "\\bhref\\s*=\\s*[\"'](?<url>[^\"']+)[\"']", RegexOptions.IgnoreCase);
             if (!href.Success) continue;
-            var body = WebUtility.HtmlDecode(Regex.Replace(anchor.Groups["body"].Value, "<.*?>", " "));
+            var body = WebUtility.HtmlDecode(Regex.Replace(anchor.Groups["body"].Value, "<.*?>", " "))
+                .Replace('\u00a0', ' ');
             var decoded = WebUtility.HtmlDecode(href.Groups["url"].Value);
-            if (!Normalize(body + " " + decoded + " " + attrs).Contains(hint, StringComparison.Ordinal)
-                || !Normalize(body + " " + decoded + " " + attrs).Contains(extension, StringComparison.Ordinal))
+            var searchable = Normalize(body + " " + decoded + " " + attrs);
+            if (!searchable.Contains(hint, StringComparison.Ordinal)
+                || !searchable.Contains(normalizedExtension, StringComparison.Ordinal))
                 continue;
-            if (Uri.TryCreate(new Uri(pageUrl), decoded, out var uri)
+            if (Uri.TryCreate(pageUri, decoded, out var uri)
                 && uri.Scheme == Uri.UriSchemeHttps
                 && (uri.Host.Equals("gov.pl", StringComparison.OrdinalIgnoreCase)
                     || uri.Host.EndsWith(".gov.pl", StringComparison.OrdinalIgnoreCase)))
                 return uri;
         }
-        throw new InvalidDataException("Na oficjalnej stronie MRiRW nie znaleziono załącznika XLSX „Rejestr_zastosowanie”. Strona mogła zmienić nazwę lub sposób publikacji pliku.");
+        throw new InvalidDataException("Na oficjalnej stronie MRiRW nie znaleziono załącznika „"
+            + nameHint + "*." + extension.TrimStart('.') + "”. Strona mogła zmienić nazwę lub sposób publikacji pliku.");
     }
 
     private static string Normalize(string value)
@@ -87,7 +183,8 @@ public sealed class AgroChemMrirwAutoSyncService
         {
             var category = CharUnicodeInfo.GetUnicodeCategory(character);
             if (category is UnicodeCategory.Format or UnicodeCategory.NonSpacingMark || char.IsWhiteSpace(character)) continue;
-            builder.Append(char.ToLowerInvariant(character));
+            if (char.IsLetterOrDigit(character) || character is '_' or '.')
+                builder.Append(char.ToLowerInvariant(character));
         }
         return builder.ToString().Normalize(NormalizationForm.FormC);
     }
@@ -99,7 +196,7 @@ public sealed class AgroChemMrirwAutoSyncService
             using var response = await Client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength is > MaximumDownloadBytes)
-                throw new InvalidDataException("Plik MRiRW przekracza limit 25 MB.");
+                throw new InvalidDataException("Załącznik MRiRW przekracza limit 150 MB.");
             await using var input = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             using var output = new MemoryStream();
             var buffer = new byte[64 * 1024];
@@ -107,7 +204,7 @@ public sealed class AgroChemMrirwAutoSyncService
             while ((read = await input.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
             {
                 if (output.Length + read > MaximumDownloadBytes)
-                    throw new InvalidDataException("Plik MRiRW przekracza limit 25 MB.");
+                    throw new InvalidDataException("Załącznik MRiRW przekracza limit 150 MB.");
                 await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
             }
             var bytes = output.ToArray();
@@ -117,17 +214,17 @@ public sealed class AgroChemMrirwAutoSyncService
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    private static void SaveSourceCopy(byte[] bytes)
+    private static void SaveSourceFile(string directory, string fileName, byte[] bytes)
     {
-        var directory = Path.Combine(AppDataRoot.Documents, "AgroChem", "MRiRW");
-        Directory.CreateDirectory(directory);
-        var path = Path.Combine(directory, "Rejestr_zastosowanie.xlsx");
+        var path = Path.Combine(directory, fileName);
+        var archiveDirectory = Path.Combine(directory, "archive");
+        Directory.CreateDirectory(archiveDirectory);
         if (File.Exists(path))
         {
-            var archive = Path.Combine(directory, "archive");
-            Directory.CreateDirectory(archive);
-            var name = "Rejestr_zastosowanie-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture) + ".xlsx";
-            File.Copy(path, Path.Combine(archive, name), overwrite: false);
+            var archiveName = Path.GetFileNameWithoutExtension(fileName) + "-"
+                + DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture)
+                + Path.GetExtension(fileName);
+            File.Copy(path, Path.Combine(archiveDirectory, archiveName), overwrite: false);
         }
         var temporary = path + ".tmp";
         try
@@ -140,4 +237,9 @@ public sealed class AgroChemMrirwAutoSyncService
     }
 }
 
-public sealed record AgroChemMrirwSyncResult(int ImportedCount, long FileBytes, DateOnly RetrievedOn, string SourceUrl);
+public sealed record AgroChemMrirwSyncResult(
+    int ImportedCount, int RegisterProductCount,
+    long UseWorkbookBytes, long RegisterWorkbookBytes, long LabelsArchiveBytes,
+    int LabelPdfCount, int LabelTextCount, int LabelEmptyCount, int LabelErrorCount, long LabelTextCharacters,
+    string? RegisterImportError, string? LabelIndexError, DateOnly RetrievedOn,
+    string UseSourceUrl, string RegisterSourceUrl, string LabelsSourceUrl);
