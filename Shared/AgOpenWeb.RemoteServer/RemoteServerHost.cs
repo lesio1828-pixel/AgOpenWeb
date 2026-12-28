@@ -1078,7 +1078,8 @@ public sealed class RemoteServerHost
                     ? AgroChemGpsOverlapAnalyzer.Analyze(points, (double)verifiedRecord.EffectiveSprayWidthMetres)
                     : null;
                 agroChemTreatments.Add(verifiedRecord);
-                var accepted = new { saved = true, labelVerification = validation.Status, issues = validation.Issues, gpsOverlap };
+                var accepted = new { saved = true, labelVerification = validation.Status, issues = validation.Issues, gpsOverlap,
+                    gpsTrackTruncated = verifiedRecord.CoverageTrackPointsTruncated };
                 return Task.FromResult(SimpleWebServer.Response.Text(
                     JsonSerializer.Serialize(accepted, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
             }
