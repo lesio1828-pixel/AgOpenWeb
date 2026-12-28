@@ -498,6 +498,16 @@ public sealed class RemoteServerHost
             var count = agroChemCatalog?.Count ?? 0;
             return SimpleWebServer.Response.Text(JsonSerializer.Serialize(new { count }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
         });
+        server.MapGet("/api/agrochem/products", () =>
+        {
+            var products = agroChemCatalog?.GetAll()
+                .Select(x => x.ProductName)
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase)
+                .ToArray() ?? Array.Empty<string>();
+            return SimpleWebServer.Response.Text(JsonSerializer.Serialize(products, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
+        });
         server.MapGet("/", () => SimpleWebServer.Response.Text(ReadAsset("index.html"), "text/html", noStore));
         server.MapGet("/transport.js", () => SimpleWebServer.Response.Text(ReadAsset("transport.js"), "text/javascript", noStore));
         // The client's scripts and styles, one file per feature (Docs/WEB_CLIENT.md).
