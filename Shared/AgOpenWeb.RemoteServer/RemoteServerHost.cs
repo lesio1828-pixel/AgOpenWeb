@@ -815,6 +815,13 @@ public sealed class RemoteServerHost
             }
             return SimpleWebServer.Response.Text(csv.ToString(), "text/csv; charset=utf-8", noStore);
         });
+        server.MapGet("/api/agrochem/treatments/export.xlsx", () =>
+        {
+            var records = agroChemTreatments?.GetAll() ?? Array.Empty<AgroChemTreatmentRecord>();
+            var bytes = AgroChemTreatmentXlsxExporter.Export(records);
+            return SimpleWebServer.Response.Bytes(bytes,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", noStore);
+        });
         server.MapGet("/api/agrochem/treatments", () =>
         {
             var records = agroChemTreatments?.GetAll() ?? Array.Empty<AgroChemTreatmentRecord>();
