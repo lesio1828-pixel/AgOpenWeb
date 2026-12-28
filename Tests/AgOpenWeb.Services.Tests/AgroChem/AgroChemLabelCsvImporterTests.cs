@@ -86,4 +86,26 @@ public sealed class AgroChemLabelCsvImporterTests
         }
     }
 
+    [Test]
+    public void TreatmentStore_PersistsRecordsAcrossInstances()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "AgroChemTreatmentTests", Guid.NewGuid().ToString("N"));
+        var file = Path.Combine(directory, "treatments.json");
+        try
+        {
+            var record = new AgroChemTreatmentRecord(DateTimeOffset.UtcNow, "Pole północne", ["280412_5.0001.12"],
+                "Kukurydza", "Preparat X", "Chwasty", 15, 2m, 1m, "l/ha", 300m, 2m, 600m, 24m,
+                "MANUAL_ENTRY", "NOT_VERIFIED");
+            new AgroChemTreatmentStore(file).Add(record);
+            var loaded = new AgroChemTreatmentStore(file);
+            Assert.That(loaded.GetAll(), Has.Count.EqualTo(1));
+            Assert.That(loaded.GetAll()[0].FieldName, Is.EqualTo("Pole północne"));
+            Assert.That(loaded.GetAll()[0].GeoportalParcelIds, Does.Contain("280412_5.0001.12"));
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
 }
