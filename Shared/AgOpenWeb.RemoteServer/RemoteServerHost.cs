@@ -851,7 +851,7 @@ public sealed class RemoteServerHost
                     record.TotalProduct.ToString(CultureInfo.InvariantCulture), record.TotalWaterLitres.ToString(CultureInfo.InvariantCulture),
                     record.EffectiveSprayWidthMetres.ToString(CultureInfo.InvariantCulture), record.AreaMeasurementMethod,
                     record.LabelVerification, record.ApplicationHistoryComplete ? "TAK" : "NIE",
-                    string.Join(",", record.AdditionalPreviousApplications ?? Array.Empty<DateOnly>()),
+                    string.Join(",", (record.AdditionalPreviousApplications ?? Array.Empty<DateOnly>()).Select(x => x.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))),
                     record.CoverageAreaSqM?.ToString(CultureInfo.InvariantCulture) ?? "",
                     record.CoverageAreaHa?.ToString(CultureInfo.InvariantCulture) ?? "",
                     record.CoverageStartedAt?.ToString("O", CultureInfo.InvariantCulture) ?? "",
