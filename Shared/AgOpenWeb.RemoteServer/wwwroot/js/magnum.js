@@ -172,11 +172,15 @@
   geoAggregate?.addEventListener('click', async () => {
     const parcelIds = geoSelectedIds();
     if (parcelIds.length < 2) return;
+    geoportalAggregateWkt = null;
+    geoSaveBoundary.disabled = true;
+    window.setGeoportalAggregateGeometry?.(null);
     geoAggregateStatus.textContent = 'Łączę geometrię w ULDK…';
     try {
       const response = await fetch('/api/geoportal/aggregate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parcelIds }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Nie udało się połączyć geometrii');
+      if (parcelIds.join('|') !== geoSelectedIds().join('|')) throw new Error('Zaznaczenie działek zmieniło się podczas łączenia. Powtórz operację.');
       const kind = data.geometryWkt?.trim().toUpperCase().startsWith('MULTIPOLYGON') ? 'MULTIPOLYGON' : 'POLYGON';
       geoportalAggregateWkt = data.geometryWkt;
       window.setGeoportalAggregateGeometry?.(data.geometryWkt);
