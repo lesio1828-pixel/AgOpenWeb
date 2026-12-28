@@ -10,7 +10,7 @@ public sealed class AgroChemCalculationServiceTests
     [Test]
     public void Calculate_ReturnsTotalProductAndWater()
     {
-        var draft = new AgroChemTreatmentDraft("Kukurydza", "Preparat X", "Chwasty",  BBCH: 15,
+        var draft = new AgroChemTreatmentDraft("Kukurydza", "Preparat X", "Chwasty",  Bbch: 15,
             AreaHa: 5m, DosePerHa: 1.2m, DoseUnit: "l/ha", WaterPerHa: 250m);
 
         var result = AgroChemCalculationService.Calculate(draft);
