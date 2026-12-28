@@ -24,3 +24,7 @@
 .agro-form button{min-height:42px;border:0;border-radius:7px;background:#25634d;color:white;font-weight:700;font-size:14px}
 .ag-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ag-result{padding:10px;border-radius:7px;background:#252d36;line-height:1.55;font-variant-numeric:tabular-nums}
+
+.ag-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.agro-form input[type=file]{font-size:12px;padding:6px}
+.ag-catalog{font-size:12px;color:#c1cbd5;padding:7px 9px;background:#252d36;border-radius:6px}
