@@ -966,7 +966,7 @@ public sealed class RemoteServerHost
                 if (record.CoverageTrackPoints is { Count: > 10_000 })
                     throw new ArgumentException("Ślad GPS przekracza limit 10 000 punktów.");
                 if (record.CoverageTrackPoints is { Count: > 0 } trackPoints
-                    && trackPoints.Any(point => !double.IsFinite(point.Easting) || !double.IsFinite(point.Northing)
+                    && trackPoints.Any(point => point is null || !double.IsFinite(point.Easting) || !double.IsFinite(point.Northing)
                         || Math.Abs(point.Easting) > 10_000_000 || Math.Abs(point.Northing) > 10_000_000))
                     throw new ArgumentException("Ślad GPS zawiera nieprawidłowe współrzędne.");
                 if (agroChemTreatments is null) throw new InvalidOperationException("Ewidencja zabiegów jest niedostępna.");
