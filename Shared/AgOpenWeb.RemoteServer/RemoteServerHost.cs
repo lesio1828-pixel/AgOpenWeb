@@ -475,6 +475,48 @@ public sealed class RemoteServerHost
                 return new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore);
             }
         });
+        server.MapPost("/api/geoportal/identify", 4 * 1024, async req =>
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(req.Body);
+                var root = document.RootElement;
+                if (!root.TryGetProperty("longitude", out var lonElement) ||
+                    !root.TryGetProperty("latitude", out var latElement) ||
+                    !lonElement.TryGetDouble(out var longitude) || !latElement.TryGetDouble(out var latitude) ||
+                    !double.IsFinite(longitude) || !double.IsFinite(latitude) ||
+                    longitude < -180 || longitude > 180 || latitude < -90 || latitude > 90)
+                    throw new ArgumentException("Nieprawidłowe współrzędne wskazanego punktu.");
+
+                var xy = longitude.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + "," +
+                    latitude.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + ",4326";
+                var url = "https://uldk.gugik.gov.pl/?request=GetParcelByXY&xy=" +
+                    Uri.EscapeDataString(xy) +
+                    "&result=id,voivodeship,county,commune,region,parcel,geom_wkt&srid=2180";
+                var body = await GeoportalHttp.GetStringAsync(url).ConfigureAwait(false);
+                var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                if (lines.Length < 2 || !int.TryParse(lines[0], out var count) || count <= 0)
+                    throw new ArgumentException("Nie znaleziono działki w miejscu wskazanym na mapie.");
+                var results = new List<object>();
+                foreach (var line in lines.Skip(1))
+                {
+                    var parts = line.Split('|');
+                    if (parts.Length < 7) continue;
+                    results.Add(new
+                    {
+                        found = true, parcelId = parts[0], voivodeship = parts[1],
+                        county = parts[2], commune = parts[3], region = parts[4],
+                        parcelNumber = parts[5], geometryWkt = parts[6]
+                    });
+                }
+                return SimpleWebServer.Response.Text(JsonSerializer.Serialize(new { results }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
+            }
+            catch (Exception ex) when (ex is ArgumentException or JsonException or HttpRequestException or TaskCanceledException)
+            {
+                var error = new { error = ex is TaskCanceledException ? "Przekroczono czas odpowiedzi ULDK." : ex.Message };
+                return new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore);
+            }
+        });
         server.MapPost("/api/geoportal/aggregate", 8 * 1024, async req =>
         {
             try
