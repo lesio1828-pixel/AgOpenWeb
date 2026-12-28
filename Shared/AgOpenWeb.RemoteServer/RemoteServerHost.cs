@@ -756,12 +756,12 @@ public sealed class RemoteServerHost
         });
         server.MapGet("/api/agrochem/products", () =>
         {
-            var products = agroChemCatalog?.GetAll()
-                .Select(x => x.ProductName)
+            var products = (agroChemCatalog?.GetAll().Select(x => x.ProductName) ?? Array.Empty<string>())
+                .Concat(_mrirwUseStore.GetProductNames())
                 .Where(x => !string.IsNullOrWhiteSpace(x))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase)
-                .ToArray() ?? Array.Empty<string>();
+                .ToArray();
             return SimpleWebServer.Response.Text(JsonSerializer.Serialize(products, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
         });
         server.MapPost("/api/agrochem/tank-mix/validate", 16 * 1024, req =>
