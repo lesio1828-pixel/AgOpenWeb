@@ -134,9 +134,9 @@ public sealed class AgroChemLabelArchiveService
                                 emptyCount++;
                                 continue;
                             }
-                            totalTextCharacters += extracted.Length;
-                            if (totalTextCharacters > MaxTotalTextCharacters)
+                            if (totalTextCharacters + extracted.Length > MaxTotalTextCharacters)
                                 throw new InvalidDataException("Tekst całego archiwum przekracza limit 50 mln znaków.");
+                            totalTextCharacters += extracted.Length;
 
                             var id = Guid.NewGuid().ToString("N");
                             var entryInfo = new AgroChemLabelPdfEntry(id, name, pageCount, extracted.Length);
@@ -144,6 +144,10 @@ public sealed class AgroChemLabelArchiveService
                             File.WriteAllText(Path.Combine(textDirectory, id + ".txt"), extracted, new UTF8Encoding(false));
                             entries.Add(entryInfo);
                             texts[id] = extracted;
+                        }
+                        catch (InvalidDataException ex) when (ex.Message.StartsWith("Tekst całego archiwum", StringComparison.Ordinal))
+                        {
+                            throw;
                         }
                         catch (Exception ex) when (ex is not OutOfMemoryException)
                         {
@@ -200,7 +204,7 @@ public sealed class AgroChemLabelArchiveService
                 var normalizedName = Normalize(entry.FileName);
                 if (!terms.All(term => normalizedText.Contains(term, StringComparison.Ordinal)
                     || normalizedName.Contains(term, StringComparison.Ordinal))) continue;
-                var first = normalizedText.IndexOf(terms[0], StringComparison.Ordinal);
+                var first = text.IndexOf(terms[0], StringComparison.OrdinalIgnoreCase);
                 var start = first < 0 ? 0 : Math.Max(0, first - 110);
                 var snippet = text.Substring(Math.Min(start, text.Length),
                     Math.Min(260, Math.Max(0, text.Length - Math.Min(start, text.Length))))
@@ -236,6 +240,7 @@ public sealed class AgroChemLabelArchiveService
             {
                 var entries = JsonSerializer.Deserialize<AgroChemLabelPdfEntry[]>(File.ReadAllText(indexPath), JsonOptions) ?? [];
                 var texts = new Dictionary<string, string>(StringComparer.Ordinal);
+                long totalCharacters = 0;
                 foreach (var entry in entries.Take(MaxEntries))
                 {
                     if (!Guid.TryParseExact(entry.Id, "N", out _)) continue;
@@ -243,6 +248,8 @@ public sealed class AgroChemLabelArchiveService
                     if (!File.Exists(path)) continue;
                     var text = File.ReadAllText(path);
                     if (text.Length > MaxTextCharactersPerPdf) continue;
+                    if (totalCharacters + text.Length > MaxTotalTextCharacters) break;
+                    totalCharacters += text.Length;
                     texts[entry.Id] = text;
                 }
                 _entries = entries.Where(x => texts.ContainsKey(x.Id)).Take(MaxEntries).ToArray();
