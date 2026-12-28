@@ -69,7 +69,9 @@
   const geoTransfer = document.getElementById('geoportal-transfer');
   const geoAggregate = document.getElementById('geoportal-aggregate');
   const geoAggregateStatus = document.getElementById('geoportal-aggregate-status');
+  const geoSaveBoundary = document.getElementById('geoportal-save-boundary');
   let geoportalFound = [];
+  let geoportalAggregateWkt = null;
   function geoSelectedIds() {
     return [...geoResults.querySelectorAll('input[type="checkbox"]:checked')].map(x => x.value);
   }
@@ -84,14 +86,14 @@
     endMapTap(); modules.hidden = true; panel.hidden = true; agroPanel.hidden = true; geoPanel.hidden = false;
   });
   document.getElementById('geoportal-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); endMapTap(); geoPanel.hidden = true; });
-  geoResults?.addEventListener('change', () => { window.setGeoportalAggregateGeometry?.(null); updateGeoActions(); });
+  geoResults?.addEventListener('change', () => { geoportalAggregateWkt = null; geoSaveBoundary.disabled = true; window.setGeoportalAggregateGeometry?.(null); updateGeoActions(); });
   document.getElementById('geoportal-search')?.addEventListener('click', async () => {
     const raw = document.getElementById('geoportal-query').value;
     const parcelIds = raw.split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
     if (!parcelIds.length) { geoStatus.textContent = 'Wpisz identyfikator działki lub obręb i numer.'; return; }
     if (parcelIds.length > 10) { geoStatus.textContent = 'Jednorazowo można wyszukać maksymalnie 10 pozycji.'; return; }
     geoStatus.textContent = 'Łączę się z ULDK GUGiK…';
-    geoResults.replaceChildren(); geoportalFound = []; window.setGeoportalAggregateGeometry?.(null); updateGeoActions();
+    geoResults.replaceChildren(); geoportalFound = []; geoportalAggregateWkt = null; geoSaveBoundary.disabled = true; window.setGeoportalAggregateGeometry?.(null); updateGeoActions();
     try {
       const response = await fetch('/api/geoportal/lookup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parcelIds }) });
       const data = await response.json();
@@ -175,10 +177,54 @@
       const response = await fetch('/api/geoportal/aggregate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parcelIds }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Nie udało się połączyć geometrii');
-      const kind = data.geometryWkt?.startsWith('MULTIPOLYGON') ? 'MULTIPOLYGON' : 'POLYGON';
+      const kind = data.geometryWkt?.trim().toUpperCase().startsWith('MULTIPOLYGON') ? 'MULTIPOLYGON' : 'POLYGON';
+      geoportalAggregateWkt = data.geometryWkt;
       window.setGeoportalAggregateGeometry?.(data.geometryWkt);
-      geoAggregateStatus.textContent = 'Połączona geometria ' + kind + ' dla ' + data.parcelIds.length + ' działek została wyświetlona na mapie (EPSG:4326). Nie zapisano jej jeszcze jako obrysu pola AgOpen.';
+      geoSaveBoundary.disabled = kind !== 'POLYGON' || !geoportalAggregateWkt;
+      geoAggregateStatus.textContent = kind === 'POLYGON'
+        ? 'Połączona geometria ' + kind + ' dla ' + data.parcelIds.length + ' działek jest widoczna na mapie (EPSG:4326). Możesz zatwierdzić zapis jako granicę otwartego pola.'
+        : 'ULDK zwrócił MULTIPOLYGON. Podgląd jest dostępny, ale zapis jest zablokowany, aby nie zgubić oddzielnych części obszaru.';
     } catch (error) { geoAggregateStatus.textContent = 'Błąd łączenia: ' + error.message; }
+  });
+  geoSaveBoundary?.addEventListener('click', e => {
+    e.stopPropagation();
+    if (!geoportalAggregateWkt || !geoportalAggregateWkt.trim().toUpperCase().startsWith('POLYGON')) return;
+    if (!iHoldControl) {
+      geoAggregateStatus.textContent = 'Przejmij sterowanie AgOpenWeb, aby zapisać granicę pola.';
+      return;
+    }
+    if (typeof scene === 'undefined' || !scene?.hasField) {
+      geoAggregateStatus.textContent = 'Najpierw otwórz pole w AgOpenWeb.';
+      return;
+    }
+    // A POLYGON may contain an outer ring followed by interior rings (holes).
+    // Preserve those holes as inner boundaries instead of silently discarding them.
+    const matches = [...geoportalAggregateWkt.matchAll(/\\(([^()]+)\\)/g)];
+    const rings = matches.map(match => {
+      const points = [];
+      for (const pair of match[1].split(',')) {
+        const xy = pair.trim().split(/\\s+/).map(Number);
+        if (xy.length < 2 || !Number.isFinite(xy[0]) || !Number.isFinite(xy[1])
+            || Math.abs(xy[0]) > 180 || Math.abs(xy[1]) > 90) return null;
+        const east = lonToE(xy[0]), north = latToN(xy[1]);
+        if (!Number.isFinite(east) || !Number.isFinite(north)) return null;
+        points.push({ e: east, n: north });
+      }
+      return points.length >= 4 ? points : null;
+    });
+    if (!rings.length || rings.some(ring => !ring)) {
+      geoAggregateStatus.textContent = 'Nieprawidłowa geometria WKT. Granica nie została zapisana.';
+      return;
+    }
+    const sendRing = (ring, obstacle) => {
+      const coords = ring.map(p => p.e.toFixed(3) + ',' + p.n.toFixed(3)).join(';');
+      transport.send((obstacle ? 'boundary.obstacleFromMapPoints|' : 'boundary.fromMapPoints|') + coords);
+    };
+    askReplaceOuter(() => {
+      sendRing(rings[0], false);
+      for (const hole of rings.slice(1)) sendRing(hole, true);
+      geoAggregateStatus.textContent = 'Wysłano granicę z ' + rings[0].length + ' punktów i ' + (rings.length - 1) + ' granicami wewnętrznymi. Sprawdź obrys na mapie.';
+    });
   });
   close.addEventListener('pointerdown', e => { e.stopPropagation(); panel.hidden = true; });
   const put = (id, value, digits = 0) => {
