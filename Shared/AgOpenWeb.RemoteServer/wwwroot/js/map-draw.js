@@ -8,6 +8,33 @@
 //      reusing w2s. ----
 // CanvasKit 0.41: Path is immutable (no moveTo/reset) — build via MakeFromCmds
 // (flat [VERB,x,y,...]) for polylines; drawLine for single segments.
+// Selected cadastral parcels from ULDK. Geometry arrives as WKT in EPSG:4326;
+// convert each ring to the field's local E/N frame so it follows pan, zoom and rotation.
+let geoportalParcelRings = [];
+window.setGeoportalMapGeometries = function (items) {
+  const rings = [];
+  for (const item of items || []) {
+    const wkt = item && item.geometryWkt;
+    if (typeof wkt !== 'string' || !/^(MULTI)?POLYGON\\s*\\(/i.test(wkt.trim())) continue;
+    const matches = wkt.matchAll(/\\(([^()]+)\\)/g);
+    for (const match of matches) {
+      const points = [];
+      for (const pair of match[1].split(',')) {
+        const xy = pair.trim().split(/\\s+/).map(Number);
+        if (xy.length < 2 || !Number.isFinite(xy[0]) || !Number.isFinite(xy[1])) continue;
+        points.push({ e: lonToE(xy[0]), n: latToN(xy[1]) });
+      }
+      if (points.length >= 4) rings.push(points);
+    }
+  }
+  geoportalParcelRings = rings;
+};
+function drawGeoportalParcelsSk(canvas) {
+  if (!geoportalParcelRings.length) return;
+  for (const ring of geoportalParcelRings) {
+    strokeFixedPtsSk(canvas, ring, true, SKP.boundary);
+  }
+}
 // True when line `a` lies on polyline `b`: its middle point is within 5 cm of it.
 function onPolyline(a, b) {
   if (!a || a.length < 2 || !b || b.length < 2) return false;
