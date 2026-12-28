@@ -112,6 +112,7 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
                 continue;
             }
 
+            bool connectionCancelled;
             try
             {
                 await ReadPortAsync(portName, connection.Token).ConfigureAwait(false);
@@ -127,6 +128,7 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
             }
             finally
             {
+                connectionCancelled = connection.IsCancellationRequested;
                 lock (_sync)
                 {
                     if (ReferenceEquals(_activeConnection, connection))
@@ -140,7 +142,7 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
 
             // A port change should take effect immediately; a lost connection is retried
             // more slowly to avoid hammering a missing or unplugged adapter.
-            if (!connection.IsCancellationRequested)
+            if (!connectionCancelled)
             {
                 try { await Task.Delay(ReconnectDelay, stoppingToken).ConfigureAwait(false); }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
@@ -186,7 +188,10 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
         }
 
         if (!handshakeCompleted)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             throw new TimeoutException("Magnum Monitor did not complete its protocol handshake.");
+        }
 
         while (!cancellationToken.IsCancellationRequested)
         {
