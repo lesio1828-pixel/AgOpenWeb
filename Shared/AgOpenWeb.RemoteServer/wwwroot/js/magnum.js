@@ -109,9 +109,11 @@
       target: document.getElementById('ag-target').value.trim(),
       doseUnit: document.getElementById('ag-unit').value,
       dosePerHa: number('ag-dose'),
-      applicationDate: new Date().toISOString().slice(0, 10),
+      applicationDate: new Date().toLocaleDateString('en-CA'),
       bbch: bbchText ? Number(bbchText) : null,
-      previousApplications: []
+      previousApplications: document.getElementById('ag-previous-dates').value.split(',').map(x => x.trim()).filter(Boolean),
+      applicationHistoryComplete: document.getElementById('ag-history-complete').checked,
+      plannedHarvestDate: document.getElementById('ag-harvest').value || null
     };
     result.textContent = 'Sprawdzam dane etykiety…';
     try {
