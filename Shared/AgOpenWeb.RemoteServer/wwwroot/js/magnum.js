@@ -734,7 +734,9 @@
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const data = await response.json(), t = data.latest;
       const link = document.getElementById('mag-link');
-      link.textContent = data.connected ? 'Adapter USB połączony' : (t ? 'Brak świeżych danych z adaptera' : 'Oczekiwanie na dane z adaptera USB');
+      link.textContent = data.connected ? 'Adapter USB połączony'
+        : (magSelectedPort ? 'Łączenie / oczekiwanie na dane z portu ' + magSelectedPort
+          : (t ? 'Brak świeżych danych z adaptera' : 'Wybierz port USB/COM, aby połączyć adapter.'));
       link.className = 'mag-link ' + (data.connected ? 'online' : 'offline');
       put('mag-rpm', t?.engineRpm);
       put('mag-engine', t?.engineTemperatureC, 1);
