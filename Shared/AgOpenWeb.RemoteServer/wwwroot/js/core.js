@@ -359,6 +359,7 @@ const transport = RemoteTransport.create({
   onHandled(ms, isTick) { noteHostFrame(ms, isTick); }, // js/alerts.js; where the page's time goes
   onScene(s) {
     scene = s;
+    window.dispatchEvent(new CustomEvent('agopenweb:scene', { detail: s }));
     originLat = s.originLat; originLon = s.originLon; // for the satellite underlay geo math
     if (isFollowMode() && (!tick || !tick.pose) && s.boundaries.length && s.boundaries[0].length) {
       const r = s.boundaries[0];
