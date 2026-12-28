@@ -757,11 +757,29 @@ public sealed class RemoteServerHost
         {
             try
             {
-                var sync = new AgroChemMrirwAutoSyncService(_mrirwUseStore);
+                var sync = new AgroChemMrirwAutoSyncService(_mrirwUseStore, _labelArchive);
                 var result = await sync.DownloadAndImportAsync().ConfigureAwait(false);
-                var payload = new { imported = true, count = result.ImportedCount, fileBytes = result.FileBytes,
-                    retrievedOn = result.RetrievedOn, sourceUrl = result.SourceUrl,
-                    note = "Zaktualizowano bazę zastosowań MRiRW. To dane referencyjne, nie pełna etykieta i nie automatyczne zatwierdzenie zabiegu." };
+                var payload = new
+                {
+                    imported = true,
+                    count = result.ImportedCount,
+                    registerProductCount = result.RegisterProductCount,
+                    useWorkbookBytes = result.UseWorkbookBytes,
+                    registerWorkbookBytes = result.RegisterWorkbookBytes,
+                    labelsArchiveBytes = result.LabelsArchiveBytes,
+                    labelPdfCount = result.LabelPdfCount,
+                    labelTextCount = result.LabelTextCount,
+                    labelEmptyCount = result.LabelEmptyCount,
+                    labelErrorCount = result.LabelErrorCount,
+                    labelTextCharacters = result.LabelTextCharacters,
+                    registerImportError = result.RegisterImportError,
+                    labelIndexError = result.LabelIndexError,
+                    retrievedOn = result.RetrievedOn,
+                    useSourceUrl = result.UseSourceUrl,
+                    registerSourceUrl = result.RegisterSourceUrl,
+                    labelsSourceUrl = result.LabelsSourceUrl,
+                    note = "Pobrano trzy oficjalne pakiety MRiRW: zastosowania, rejestr środków oraz archiwum etykiet/decyzji. Rejestr i wyszukiwarka są danymi referencyjnymi; zgodność zabiegu nadal wymaga pełnej, aktualnej etykiety."
+                };
                 return SimpleWebServer.Response.Text(JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidDataException
