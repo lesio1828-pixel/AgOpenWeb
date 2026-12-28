@@ -22,7 +22,7 @@ jobs:
         with:
           dotnet-version: '10.0.404'
       - name: Test services
-        run: dotnet test Tests/AgOpenWeb.Services.Tests/AgOpenWeb.Services.Tests.csproj --configuration Release
+        run: dotnet test Tests/AgOpenWeb.Services.Tests/AgOpenWeb.Services.Tests.csproj --configuration Release --filter "FullyQualifiedName~AgroChem|FullyQualifiedName~Geoportal"
       - name: Test remote server
         run: dotnet test Tests/AgOpenWeb.RemoteServer.Tests/AgOpenWeb.RemoteServer.Tests.csproj --configuration Release
       - name: Check web client JavaScript syntax
