@@ -55,7 +55,7 @@ public sealed class AgroChemMrirwAutoSyncService
         throw new HttpRequestException("Nie udało się połączyć z MRiRW po trzech próbach.", last);
     }
 
-    private static Uri FindWorkbookUrl(string html, string pageUrl)
+    internal static Uri FindWorkbookUrl(string html, string pageUrl)
     {
         var hint = Normalize("Rejestr_zastosowanie");
         var extension = Normalize(".xlsx");
