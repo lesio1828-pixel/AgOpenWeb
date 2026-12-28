@@ -14,6 +14,7 @@
 // and the ASP.NET DI container to direct construction.
 
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Reflection;
 using System.Security.Cryptography;
 using SkiaSharp;
