@@ -159,16 +159,29 @@
       dosePerHa: number('ag-dose'),
       applicationDate: (() => { const d = new Date(); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); })(),
       bbch: bbchText ? Number(bbchText) : null,
-      previousApplications: document.getElementById('ag-previous-dates').value.split(',').map(x => x.trim()).filter(Boolean),
+      previousApplications: [],
       applicationHistoryComplete: document.getElementById('ag-history-complete').checked,
       plannedHarvestDate: document.getElementById('ag-harvest').value || null
     };
+    const parcelIds = document.getElementById('ag-parcels').value.split(',').map(x => x.trim()).filter(Boolean);
+    if (parcelIds.length) {
+      try {
+        const params = new URLSearchParams({ parcelIds: parcelIds.join(','), product: request.productName, crop: request.crop });
+        const historyResponse = await fetch('/api/agrochem/treatments/history?' + params.toString(), { cache: 'no-store' });
+        if (!historyResponse.ok) throw new Error('HTTP ' + historyResponse.status);
+        const history = await historyResponse.json();
+        request.previousApplications = history.dates || [];
+      } catch (error) {
+        result.textContent = 'Nie udało się pobrać historii zabiegów z działek: ' + error.message;
+        return;
+      }
+    }
     result.textContent = 'Sprawdzam dane etykiety…';
     try {
       const response = await fetch('/api/agrochem/validate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Błąd kontroli');
-      result.textContent = 'Status: ' + data.status + (data.issues?.length ? '\n' + data.issues.map(x => '• ' + x.message).join('\n') : '\nDane wejściowe odpowiadają zaimportowanemu rekordowi. Sprawdź również oryginalną etykietę.') + (data.sourceTitle ? '\nŹródło: ' + data.sourceTitle + ' (' + data.labelVersion + ', pobrano ' + data.sourceRetrievedOn + ')' : '');
+      result.textContent = 'Historia działek: ' + request.previousApplications.length + ' wcześniejszych zabiegów znalezionych.\\nStatus: ' + data.status + (data.issues?.length ? '\n' + data.issues.map(x => '• ' + x.message).join('\n') : '\nDane wejściowe odpowiadają zaimportowanemu rekordowi. Sprawdź również oryginalną etykietę.') + (data.sourceTitle ? '\nŹródło: ' + data.sourceTitle + ' (' + data.labelVersion + ', pobrano ' + data.sourceRetrievedOn + ')' : '');
     } catch (error) { result.textContent = 'Kontrola nieudana: ' + error.message; }
   });
   refreshAgroCatalog();
