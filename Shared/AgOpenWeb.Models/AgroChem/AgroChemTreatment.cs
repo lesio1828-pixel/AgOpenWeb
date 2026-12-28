@@ -41,6 +41,7 @@ public sealed record AgroChemTreatmentRecord(
     string AreaMeasurementMethod,
     string LabelVerification = "NOT_VERIFIED",
     bool ApplicationHistoryComplete = false,
+    IReadOnlyList<DateOnly>? AdditionalPreviousApplications = null,
     // Unique area added to AgOpenWeb coverage while the operator marked the spray as active.
     decimal? CoverageAreaSqM = null,
     decimal? CoverageAreaHa = null,
