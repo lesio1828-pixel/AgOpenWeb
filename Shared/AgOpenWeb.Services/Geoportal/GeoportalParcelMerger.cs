@@ -1,0 +1,61 @@
+using NetTopologySuite.Geometries;
+using NetTopologySuite.IO;
+
+namespace AgOpenWeb.Services.Geoportal;
+
+/// <summary>Unions selected ULDK parcel geometries locally and rejects unsafe disconnected or holed results.</summary>
+public static class GeoportalParcelMerger
+{
+    private const int MaximumWktCharacters = 5_000_000;
+
+    public static string MergeAdjacentParcels(IEnumerable<string> parcelWkts)
+    {
+        ArgumentNullException.ThrowIfNull(parcelWkts);
+        var reader = new WKTReader();
+        Geometry? merged = null;
+        var parcelCount = 0;
+
+        foreach (var sourceWkt in parcelWkts)
+        {
+            if (string.IsNullOrWhiteSpace(sourceWkt)) continue;
+            var wkt = sourceWkt.Trim();
+            if (wkt.StartsWith("SRID=", StringComparison.OrdinalIgnoreCase))
+            {
+                var separator = wkt.IndexOf(';');
+                if (separator < 0)
+                    throw new FormatException("Geometria ULDK zawiera nieprawidłowy nagłówek SRID.");
+                wkt = wkt[(separator + 1)..].Trim();
+            }
+
+            Geometry parcel;
+            try { parcel = reader.Read(wkt); }
+            catch (ParseException ex) { throw new FormatException("ULDK zwrócił nieprawidłowy WKT działki.", ex); }
+
+            if (parcel.IsEmpty || !parcel.IsValid)
+                throw new FormatException("Jedna z działek ma pustą lub nieprawidłową geometrię.");
+            if (parcel is not Polygon && parcel is not MultiPolygon)
+                throw new FormatException("Działka nie jest geometrią poligonową.");
+
+            try { merged = merged is null ? parcel : merged.Union(parcel); }
+            catch (TopologyException ex)
+            {
+                throw new FormatException("Nie można bezpiecznie połączyć geometrii wskazanych działek.", ex);
+            }
+            parcelCount++;
+        }
+
+        if (parcelCount == 0 || merged is null || merged.IsEmpty)
+            throw new InvalidOperationException("Nie wybrano żadnej działki.");
+        if (merged is not Polygon boundary)
+            throw new InvalidOperationException(
+                "Zaznaczone działki nie tworzą jednego ciągłego obszaru. Wybierz działki stykające się granicami.");
+        if (boundary.NumInteriorRings > 0)
+            throw new InvalidOperationException(
+                "Połączenie działek utworzyłoby wewnętrzny otwór. Taki obrys wymaga ręcznej weryfikacji.");
+
+        var result = new WKTWriter().Write(boundary);
+        if (result.Length > MaximumWktCharacters)
+            throw new InvalidOperationException("Połączona geometria przekracza limit 5 MB.");
+        return result;
+    }
+}
