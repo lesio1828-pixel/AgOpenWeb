@@ -690,6 +690,25 @@ public sealed class RemoteServerHost
                 .ToArray() ?? Array.Empty<string>();
             return SimpleWebServer.Response.Text(JsonSerializer.Serialize(products, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
         });
+        server.MapPost("/api/agrochem/tank-mix/validate", 16 * 1024, req =>
+        {
+            try
+            {
+                var request = JsonSerializer.Deserialize<AgroChemTankMixRequest>(
+                    req.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (request is null) throw new ArgumentException("Brak danych mieszaniny.");
+                var result = AgroChemTankMixValidator.Validate(request);
+                return Task.FromResult(SimpleWebServer.Response.Text(
+                    JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+                    "application/json", noStore));
+            }
+            catch (Exception ex) when (ex is ArgumentException or JsonException)
+            {
+                var error = new { error = ex.Message };
+                return Task.FromResult(new SimpleWebServer.Response(400, "application/json",
+                    System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore));
+            }
+        });
         server.MapGet("/api/agrochem/treatments", () =>
         {
             var records = agroChemTreatments?.GetAll() ?? Array.Empty<AgroChemTreatmentRecord>();
