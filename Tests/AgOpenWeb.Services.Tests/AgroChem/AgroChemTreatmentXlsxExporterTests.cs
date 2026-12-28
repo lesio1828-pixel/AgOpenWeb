@@ -27,7 +27,9 @@ public sealed class AgroChemTreatmentXlsxExporterTests
         Assert.That(preview.Sheets, Has.Count.EqualTo(2));
         Assert.That(preview.Sheets[0].Name, Is.EqualTo("Zabiegi"));
         Assert.That(preview.Sheets[0].Rows[1], Does.Contain("Preparat A"));
+        Assert.That(preview.Sheets[0].Rows[1], Does.Contain("TAK"));
         Assert.That(preview.Sheets[1].Name, Is.EqualTo("Dawki i pokrycie"));
         Assert.That(preview.Sheets[1].Rows[1], Does.Contain("2.5"));
+        Assert.That(preview.Sheets[1].Rows[1], Does.Contain("25000"));
     }
 }
