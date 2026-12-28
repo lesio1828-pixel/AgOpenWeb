@@ -895,7 +895,11 @@ public sealed class RemoteServerHost
             }
         });
         server.MapGet("/api/agrochem/mrirw-use/catalog", () =>
-            SimpleWebServer.Response.Text(JsonSerializer.Serialize(new { count = _mrirwUseStore.Count }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
+            SimpleWebServer.Response.Text(JsonSerializer.Serialize(new
+            {
+                count = _mrirwUseStore.Count,
+                productCount = _mrirwUseStore.GetProductNames().Count
+            }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
         server.MapPost("/api/agrochem/import-labels", 4 * 1024 * 1024, req =>
         {
             try
