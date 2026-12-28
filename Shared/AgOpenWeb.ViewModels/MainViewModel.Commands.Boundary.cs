@@ -466,11 +466,11 @@ public partial class MainViewModel
     /// drawn on the imagery (web "Draw on Map", field E/N). An obstacle needs the outer first and
     /// leaves it as it is, as AgOpenGPS's draw-on-map adds every shape after the first (#1082).
     /// </summary>
-    public void RemoteCreateBoundaryFromMapPoints(System.Collections.Generic.IReadOnlyList<(double E, double N)> points, bool obstacle = false)
+    public bool RemoteCreateBoundaryFromMapPoints(System.Collections.Generic.IReadOnlyList<(double E, double N)> points, bool obstacle = false)
     {
         if (points.Count < 3 || !IsFieldOpen || string.IsNullOrEmpty(CurrentFieldName))
-            return;
-        if (obstacle && !OuterBoundaryForInner()) return;
+            return false;
+        if (obstacle && !OuterBoundaryForInner()) return false;
         try
         {
             var fieldPath = Path.Combine(_settingsService.Settings.FieldsDirectory, CurrentFieldName);
@@ -487,10 +487,12 @@ public partial class MainViewModel
             RefreshBoundaryList();
             string done = obstacle ? "" : OuterBoundaryChanged();
             StatusMessage = $"{(obstacle ? "Obstacle" : "Boundary")} created with {points.Count} points" + (done.Length > 0 ? $"; {done}" : "");
+            return true;
         }
         catch (Exception ex)
         {
             ReportFailure($"Error creating boundary: {ex.Message}");
+            return false;
         }
     }
 
