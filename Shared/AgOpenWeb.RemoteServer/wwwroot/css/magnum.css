@@ -4,6 +4,12 @@
 .mag-panel header{display:flex;align-items:center;justify-content:space-between;font-size:18px;margin-bottom:12px}
 .mag-panel header button{border:0;border-radius:7px;background:#374151;color:white;font-size:24px;width:38px;height:34px}
 .mag-link{padding:7px 9px;border-radius:7px;background:#374151;margin-bottom:10px;font-weight:600}
+.mag-controls{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px;align-items:end;margin-bottom:9px}
+.mag-controls label{grid-column:1/-1;color:#c1cbd5;font-size:12px}
+.mag-controls select{box-sizing:border-box;min-width:0;width:100%;min-height:39px;padding:7px;border:1px solid #596674;border-radius:6px;background:#17202a;color:#fff;font:14px system-ui}
+.mag-controls button{min-height:39px;padding:7px 10px;border:1px solid #53606d;border-radius:7px;background:#285c49;color:#fff;font-weight:650}
+.mag-controls button:disabled{opacity:.45}
+
 .mag-link.online{background:#14532d}.mag-link.offline{background:#713f12}
 .mag-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .mag-grid article{display:grid;grid-template-columns:1fr auto;align-items:end;gap:2px 6px;padding:10px;background:#252d36;border-radius:8px;min-height:64px}
