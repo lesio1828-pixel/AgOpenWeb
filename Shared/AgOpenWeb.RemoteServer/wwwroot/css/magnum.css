@@ -42,6 +42,7 @@
 .agro-form{display:grid;gap:9px}
 .agro-form label{display:grid;gap:4px;color:#dbe3eb;font-size:12px}
 .agro-form input,.agro-form select{box-sizing:border-box;width:100%;min-height:39px;padding:8px;border:1px solid #596674;border-radius:6px;background:#17202a;color:#fff;font:14px system-ui}
+.agro-form textarea{box-sizing:border-box;width:100%;min-height:76px;padding:8px;border:1px solid #596674;border-radius:6px;background:#17202a;color:#fff;font:14px system-ui;resize:vertical}
 .agro-form button{min-height:42px;border:0;border-radius:7px;background:#25634d;color:white;font-weight:700;font-size:14px}
 .ag-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ag-result{padding:10px;border-radius:7px;background:#252d36;line-height:1.55;font-variant-numeric:tabular-nums}
