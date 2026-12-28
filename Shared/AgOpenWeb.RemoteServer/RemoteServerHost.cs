@@ -356,7 +356,7 @@ public sealed class RemoteServerHost
         ISmartWasCalibrationService smartWas, IUdpCommunicationService udp,
         INtripProfileService ntripProfiles, IFieldService fields, ISettingsService settings,
         IVehicleProfileService vehicleProfiles, IPersistentStateService persist,
-        INtripClientService? ntrip = null, int port = 5174, MagnumTelemetryStore? magnumTelemetry = null)
+        INtripClientService? ntrip = null, int port = 5174, MagnumTelemetryStore? magnumTelemetry = null, AgroChemLabelCatalog? agroChemCatalog = null)
     {
         Port = port;
 
@@ -452,6 +452,51 @@ public sealed class RemoteServerHost
                 var payload = new { error = ex.Message };
                 return Task.FromResult(new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload)), noStore));
             }
+        });
+        server.MapPost("/api/agrochem/import-labels", 4 * 1024 * 1024, req =>
+        {
+            try
+            {
+                using var input = new MemoryStream(req.Body, writable: false);
+                var imported = AgroChemLabelCsvImporter.Import(input);
+                if (imported.Records.Count == 0 || imported.Errors.Count > 0)
+                {
+                    var rejected = new { imported = false, count = imported.Records.Count, errors = imported.Errors };
+                    return Task.FromResult(SimpleWebServer.Response.Text(JsonSerializer.Serialize(rejected, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
+                }
+                agroChemCatalog?.Replace(imported.Records);
+                var accepted = new { imported = true, count = imported.Records.Count, errors = Array.Empty<string>() };
+                return Task.FromResult(SimpleWebServer.Response.Text(JsonSerializer.Serialize(accepted, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
+            }
+            catch (Exception ex) when (ex is IOException or DecoderFallbackException)
+            {
+                var error = new { imported = false, count = 0, errors = new[] { ex.Message } };
+                return Task.FromResult(SimpleWebServer.Response.Text(JsonSerializer.Serialize(error, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
+            }
+        });
+        server.MapPost("/api/agrochem/validate", 16 * 1024, req =>
+        {
+            try
+            {
+                var request = JsonSerializer.Deserialize<AgroChemLabelValidationRequest>(req.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (request is null) throw new ArgumentException("Brak danych kontroli.");
+                var match = agroChemCatalog?.GetAll().FirstOrDefault(x =>
+                    string.Equals(x.ProductName, request.ProductName, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(x.Crop, request.Crop, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(x.Target, request.Target, StringComparison.OrdinalIgnoreCase));
+                var result = AgroChemLabelValidationService.Validate(request, match);
+                return Task.FromResult(SimpleWebServer.Response.Text(JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
+            }
+            catch (Exception ex) when (ex is ArgumentException or System.Text.Json.JsonException)
+            {
+                var error = new { error = ex.Message };
+                return Task.FromResult(new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore));
+            }
+        });
+        server.MapGet("/api/agrochem/catalog", () =>
+        {
+            var count = agroChemCatalog?.Count ?? 0;
+            return SimpleWebServer.Response.Text(JsonSerializer.Serialize(new { count }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
         });
         server.MapGet("/", () => SimpleWebServer.Response.Text(ReadAsset("index.html"), "text/html", noStore));
         server.MapGet("/transport.js", () => SimpleWebServer.Response.Text(ReadAsset("transport.js"), "text/javascript", noStore));
