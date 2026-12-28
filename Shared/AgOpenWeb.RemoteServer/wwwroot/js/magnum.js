@@ -7,6 +7,10 @@
   const modulesClose = document.getElementById('modules-close');
   const message = document.getElementById('module-message');
   const agroPanel = document.getElementById('agrochem-panel');
+  const magPortSelect = document.getElementById('mag-port');
+  const magConnectButton = document.getElementById('mag-connect');
+  const magRefreshPortsButton = document.getElementById('mag-refresh-ports');
+  let magSelectedPort = null;
   if (!panel || !open || !close) return;
   const appliedDate = document.getElementById('ag-applied-date');
   if (appliedDate && !appliedDate.value) {
@@ -189,7 +193,7 @@
 
   open.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = !modules.hidden; panel.hidden = true; if (geoPanel) endMapTap(); geoPanel.hidden = true; });
   modulesClose?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; });
-  document.getElementById('module-magnum')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; agroPanel.hidden = true; if (geoPanel) geoPanel.hidden = true; panel.hidden = false; });
+  document.getElementById('module-magnum')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; agroPanel.hidden = true; if (geoPanel) geoPanel.hidden = true; panel.hidden = false; refreshMagnumPorts(); });
   document.getElementById('module-agrochem')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; panel.hidden = true; if (geoPanel) geoPanel.hidden = true; agroPanel.hidden = false; });
   document.getElementById('agrochem-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); agroPanel.hidden = true; });
   document.getElementById('ag-calculate')?.addEventListener('click', async () => {
@@ -667,6 +671,63 @@
     vals.forEach((v, i) => { const x = pad + i * (canvas.width - 2*pad) / (vals.length-1); const y = canvas.height-pad-(v-min)/(max-min)*(canvas.height-2*pad); if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y); });
     ctx.stroke();
   }
+  async function refreshMagnumPorts() {
+    if (!magPortSelect || !magConnectButton) return;
+    try {
+      const response = await fetch('/api/magnum/ports', { cache: 'no-store' });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const data = await response.json();
+      magSelectedPort = data.selectedPort || null;
+      const previousChoice = magPortSelect.value;
+      magPortSelect.replaceChildren(new Option('Wybierz port…', ''));
+      for (const port of data.ports || [])
+        magPortSelect.append(new Option(port, port));
+      magPortSelect.value = (data.ports || []).includes(previousChoice)
+        ? previousChoice
+        : (data.ports || []).includes(magSelectedPort) ? magSelectedPort : '';
+      magPortSelect.disabled = !data.available;
+      magConnectButton.disabled = !data.available || (!magPortSelect.value && !magSelectedPort);
+      magConnectButton.textContent = magSelectedPort && magPortSelect.value === magSelectedPort
+        ? 'Rozłącz' : 'Połącz';
+      if (!data.available)
+        magPortSelect.title = 'Wybór portu jest dostępny tylko w aplikacji desktopowej.';
+      else
+        magPortSelect.title = '';
+    } catch (error) {
+      const link = document.getElementById('mag-link');
+      link.textContent = 'Nie można pobrać listy portów: ' + error.message;
+    }
+  }
+
+  async function changeMagnumConnection() {
+    const samePort = magSelectedPort && magPortSelect?.value === magSelectedPort;
+    const url = samePort ? '/api/magnum/disconnect' : '/api/magnum/connect';
+    const options = samePort ? { method: 'POST' } : {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ portName: magPortSelect?.value || '' })
+    };
+    magConnectButton.disabled = true;
+    try {
+      const response = await fetch(url, options);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Nie udało się zmienić połączenia.');
+      const link = document.getElementById('mag-link');
+      link.textContent = data.message || 'Zmieniono ustawienia połączenia.';
+      link.className = 'mag-link offline';
+      await refreshMagnumPorts();
+    } catch (error) {
+      const link = document.getElementById('mag-link');
+      link.textContent = error.message;
+      link.className = 'mag-link offline';
+      await refreshMagnumPorts();
+    }
+  }
+
+  magConnectButton?.addEventListener('click', changeMagnumConnection);
+  magRefreshPortsButton?.addEventListener('click', refreshMagnumPorts);
+  magPortSelect?.addEventListener('change', refreshMagnumPorts);
+
   async function refresh() {
     try {
       const response = await fetch('/api/magnum', { cache: 'no-store' });
@@ -805,6 +866,8 @@
     } catch (error) { result.textContent = 'Kontrola nieudana: ' + error.message; }
   });
   refreshAgroCatalog();
+  refreshMagnumPorts();
   refresh();
   setInterval(refresh, 1000);
+  setInterval(refreshMagnumPorts, 5000);
 })();
