@@ -885,8 +885,10 @@
       const link = document.createElement('a');
       link.href = url;
       link.download = 'MagnumMonitorTelemetry.csv';
+      document.body.append(link);
       link.click();
-      URL.revokeObjectURL(url);
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
       document.getElementById('mag-updated').textContent = 'Eksport CSV nieudany: ' + error.message;
     } finally { button.disabled = false; }
