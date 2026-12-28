@@ -66,4 +66,24 @@ public sealed class AgroChemLabelCsvImporterTests
         Assert.That(result.Issues.Any(x => x.Code == "PRE_HARVEST_INTERVAL"), Is.True);
     }
 
+    [Test]
+    public void Catalogue_PersistsRulesAcrossInstances()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "AgroChemTests", Guid.NewGuid().ToString("N"));
+        var file = Path.Combine(directory, "labels.json");
+        try
+        {
+            var rule = new AgroChemLabelUse("R-123","Preparat X","Kukurydza","Chwasty","l/ha",0.5m,1m,
+                new DateOnly(2026,1,1),new DateOnly(2027,12,31),10,19,2,7,30,"Etykieta","https://www.gov.pl",new DateOnly(2026,12,1),"1.0");
+            new AgroChemLabelCatalog(file).Replace([rule]);
+            var loaded = new AgroChemLabelCatalog(file);
+            Assert.That(loaded.Count, Is.EqualTo(1));
+            Assert.That(loaded.GetAll()[0].ProductName, Is.EqualTo("Preparat X"));
+        }
+        finally
+        {
+            if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+        }
+    }
+
 }
