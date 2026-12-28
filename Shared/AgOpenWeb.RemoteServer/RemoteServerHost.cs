@@ -833,7 +833,8 @@ public sealed class RemoteServerHost
             static string Cell(string? value)
             {
                 value ??= "";
-                if (value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+                var first = value.TrimStart();
+                if (first.Length > 0 && first[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
                     value = "'" + value;
                 return "\"" + value.Replace("\"", "\"\"") + "\"";
             }
