@@ -344,7 +344,10 @@
             ' m). To diagnostyka śladu — nie zmienia powierzchni pokrycia.'
           : '\\nAnaliza GPS: nie wykryto długich, równoległych odcinków sugerujących nakładanie. To nie jest potwierdzenie przepływu cieczy.')
         : '';
-      result.textContent = 'Zabieg zapisany. Kontrola etykiety: ' + data.labelVerification + verificationNote + overlapNote;
+      const trackLimitNote = data.gpsTrackTruncated
+        ? '\\nUwaga: ślad GPS osiągnął limit 10 000 próbek; analiza nakładek obejmuje tylko zapisany fragment.'
+        : '';
+      result.textContent = 'Zabieg zapisany. Kontrola etykiety: ' + data.labelVerification + verificationNote + overlapNote + trackLimitNote;
       if (spraySession?.finalized) spraySession = null;
       renderSpraySession();
   refreshAgroTreatments();
