@@ -552,6 +552,7 @@ public sealed class RemoteServerHost
             {
                 connected,
                 serialConnected,
+                connectionError = magnumSerialControl?.LastError,
                 serverNowUtc = DateTimeOffset.UtcNow,
                 latest,
                 history,
@@ -571,7 +572,8 @@ public sealed class RemoteServerHost
             {
                 available = magnumSerialControl is not null,
                 ports = magnumSerialControl?.GetAvailablePorts() ?? Array.Empty<string>(),
-                selectedPort = magnumSerialControl?.SelectedPort
+                selectedPort = magnumSerialControl?.SelectedPort,
+                lastError = magnumSerialControl?.LastError
             };
             return SimpleWebServer.Response.Text(
                 JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
