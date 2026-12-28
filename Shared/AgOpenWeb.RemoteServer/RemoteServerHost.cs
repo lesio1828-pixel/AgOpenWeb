@@ -690,6 +690,28 @@ public sealed class RemoteServerHost
                 return Task.FromResult(new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore));
             }
         });
+        server.MapPost("/api/agrochem/import-mrirw-csv", 5 * 1024 * 1024, req =>
+        {
+            try
+            {
+                using var input = new MemoryStream(req.Body, writable: false);
+                var imported = AgroChemMrirwUseImporter.ImportCsv(input, DateOnly.FromDateTime(DateTime.Now));
+                if (imported.Records.Count == 0 || imported.Errors.Count > 0)
+                    return Task.FromResult(SimpleWebServer.Response.Text(JsonSerializer.Serialize(
+                        new { imported = false, count = imported.Records.Count, errors = imported.Errors },
+                        new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
+                _mrirwUseStore.Replace(imported.Records);
+                return Task.FromResult(SimpleWebServer.Response.Text(JsonSerializer.Serialize(
+                    new { imported = true, count = imported.Records.Count, errors = Array.Empty<string>(),
+                        note = "Zapisano bazę referencyjną MRiRW. To nie jest pełna etykieta ani potwierdzenie zgodności zabiegu." },
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
+            }
+            catch (Exception ex) when (ex is IOException or DecoderFallbackException or ArgumentException)
+            {
+                return Task.FromResult(new SimpleWebServer.Response(400, "application/json",
+                    System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { imported = false, count = 0, errors = new[] { ex.Message } })), noStore));
+            }
+        });
         server.MapPost("/api/agrochem/search-mrirw-use", 8 * 1024, req =>
         {
             try
