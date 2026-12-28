@@ -122,6 +122,13 @@ public sealed class AgroChemMrirwUseStore
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { _records = []; }
     }
     public int Count { get { lock (_gate) return _records.Length; } }
+    public IReadOnlyList<string> GetProductNames()
+    {
+        lock (_gate)
+            return _records.Select(x => x.ProductName).Where(x => !string.IsNullOrWhiteSpace(x))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).ToArray();
+    }
     public IReadOnlyList<AgroChemMrirwUseRecord> Search(string? query, int limit = 100)
     {
         var terms = (query ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
