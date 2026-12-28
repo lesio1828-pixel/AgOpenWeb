@@ -44,3 +44,15 @@
 .geo-actions button{font-size:12px}
 .geo-form>a{color:#8fc9ff;font-size:12px;text-decoration:underline}
 @media(max-width:430px){.geo-actions{grid-template-columns:1fr}}
+
+/* AgroChem additions: treatment ledger and explicit CSV import action. */
+.ag-import{display:grid;gap:5px}
+.ag-import button{background:#315c83}
+.ag-import small{color:#b8c2cc;font-size:11px}
+.ag-treatment-list{display:grid;gap:6px;max-height:180px;overflow:auto}
+.ag-treatment-item{display:grid;gap:3px;padding:8px 9px;border:1px solid #46515d;border-radius:7px;background:#202832}
+.ag-treatment-item strong{font-size:12px;overflow-wrap:anywhere}
+.ag-treatment-item small,.ag-treatment-item span{font-size:11px;color:#c1cbd5}
+.agro-panel{padding-bottom:max(14px,env(safe-area-inset-bottom))}
+.agro-panel input,.agro-panel select,.agro-panel button{touch-action:manipulation}
+@media(max-height:620px){.agro-panel{top:48px;max-height:calc(100dvh - 58px)}}
