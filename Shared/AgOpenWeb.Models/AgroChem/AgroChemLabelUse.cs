@@ -33,7 +33,9 @@ public sealed record AgroChemLabelValidationRequest(
     decimal DosePerHa,
     DateOnly ApplicationDate,
     int? Bbch,
-    IReadOnlyList<DateOnly> PreviousApplications);
+    IReadOnlyList<DateOnly> PreviousApplications,
+    bool ApplicationHistoryComplete = false,
+    DateOnly? PlannedHarvestDate = null);
 
 public sealed record AgroChemLabelValidationIssue(string Code, string Message, bool IsBlocking);
 
