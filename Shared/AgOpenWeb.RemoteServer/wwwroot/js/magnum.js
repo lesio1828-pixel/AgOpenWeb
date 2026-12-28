@@ -70,8 +70,68 @@
   const geoAggregate = document.getElementById('geoportal-aggregate');
   const geoAggregateStatus = document.getElementById('geoportal-aggregate-status');
   const geoSaveBoundary = document.getElementById('geoportal-save-boundary');
+  const geoComponentWrap = document.getElementById('geoportal-component-wrap');
+  const geoComponentSelect = document.getElementById('geoportal-component-select');
   let geoportalFound = [];
   let geoportalAggregateWkt = null;
+  let geoportalComponents = [];
+
+  // Split a MULTIPOLYGON into independent POLYGON WKT values without confusing
+  // interior rings (holes) with separate field components.
+  function splitGeoportalPolygonComponents(wkt) {
+    if (typeof wkt !== 'string') return [];
+    const value = wkt.trim();
+    const open = value.indexOf('(');
+    if (open < 0) return [];
+    const kind = value.slice(0, open).trim().toUpperCase();
+    if (kind === 'POLYGON') return [{ wkt: 'POLYGON ' + value.slice(open), rings: [...value.matchAll(/\\(([^()]+)\\)/g)].length }];
+    if (kind !== 'MULTIPOLYGON') return [];
+
+    const body = value.slice(open + 1, value.lastIndexOf(')'));
+    const components = [];
+    let depth = 1, start = -1;
+    for (let i = 0; i < body.length; i++) {
+      const ch = body[i];
+      if (ch === '(') {
+        if (depth === 1) start = i;
+        depth++;
+      } else if (ch === ')') {
+        depth--;
+        if (depth === 1 && start >= 0) {
+          const polygon = body.slice(start, i + 1);
+          components.push({ wkt: 'POLYGON ' + polygon, rings: [...polygon.matchAll(/\\(([^()]+)\\)/g)].length });
+          start = -1;
+        }
+        if (depth < 1) return [];
+      }
+    }
+    return depth === 1 && components.length ? components : [];
+  }
+
+  function clearGeoportalAggregate() {
+    geoportalAggregateWkt = null;
+    geoportalComponents = [];
+    geoComponentSelect.replaceChildren();
+    geoComponentWrap.hidden = true;
+    geoSaveBoundary.disabled = true;
+    window.setGeoportalAggregateGeometry?.(null);
+  }
+
+  function selectGeoportalComponent(index, announce = true) {
+    const component = geoportalComponents[index];
+    if (!component) {
+      clearGeoportalAggregate();
+      return;
+    }
+    geoportalAggregateWkt = component.wkt;
+    window.setGeoportalAggregateGeometry?.(component.wkt);
+    geoSaveBoundary.disabled = false;
+    if (announce) geoAggregateStatus.textContent = 'Podgląd części ' + (index + 1) + ' z ' + geoportalComponents.length
+      + ' (' + component.rings + ' pierścieni). Zapis obejmie tylko tę część i jej granice wewnętrzne.';
+  }
+
+  geoComponentSelect?.addEventListener('change', () => selectGeoportalComponent(Number(geoComponentSelect.value)));
+
   function geoSelectedIds() {
     return [...geoResults.querySelectorAll('input[type="checkbox"]:checked')].map(x => x.value);
   }
@@ -86,14 +146,14 @@
     endMapTap(); modules.hidden = true; panel.hidden = true; agroPanel.hidden = true; geoPanel.hidden = false;
   });
   document.getElementById('geoportal-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); endMapTap(); geoPanel.hidden = true; });
-  geoResults?.addEventListener('change', () => { geoportalAggregateWkt = null; geoSaveBoundary.disabled = true; window.setGeoportalAggregateGeometry?.(null); updateGeoActions(); });
+  geoResults?.addEventListener('change', () => { clearGeoportalAggregate(); updateGeoActions(); });
   document.getElementById('geoportal-search')?.addEventListener('click', async () => {
     const raw = document.getElementById('geoportal-query').value;
     const parcelIds = raw.split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
     if (!parcelIds.length) { geoStatus.textContent = 'Wpisz identyfikator działki lub obręb i numer.'; return; }
     if (parcelIds.length > 10) { geoStatus.textContent = 'Jednorazowo można wyszukać maksymalnie 10 pozycji.'; return; }
     geoStatus.textContent = 'Łączę się z ULDK GUGiK…';
-    geoResults.replaceChildren(); geoportalFound = []; geoportalAggregateWkt = null; geoSaveBoundary.disabled = true; window.setGeoportalAggregateGeometry?.(null); updateGeoActions();
+    geoResults.replaceChildren(); geoportalFound = []; clearGeoportalAggregate(); updateGeoActions();
     try {
       const response = await fetch('/api/geoportal/lookup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parcelIds }) });
       const data = await response.json();
@@ -172,22 +232,33 @@
   geoAggregate?.addEventListener('click', async () => {
     const parcelIds = geoSelectedIds();
     if (parcelIds.length < 2) return;
-    geoportalAggregateWkt = null;
-    geoSaveBoundary.disabled = true;
-    window.setGeoportalAggregateGeometry?.(null);
+    clearGeoportalAggregate();
     geoAggregateStatus.textContent = 'Łączę geometrię w ULDK…';
     try {
       const response = await fetch('/api/geoportal/aggregate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parcelIds }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Nie udało się połączyć geometrii');
       if (parcelIds.join('|') !== geoSelectedIds().join('|')) throw new Error('Zaznaczenie działek zmieniło się podczas łączenia. Powtórz operację.');
-      const kind = data.geometryWkt?.trim().toUpperCase().startsWith('MULTIPOLYGON') ? 'MULTIPOLYGON' : 'POLYGON';
-      geoportalAggregateWkt = data.geometryWkt;
-      window.setGeoportalAggregateGeometry?.(data.geometryWkt);
-      geoSaveBoundary.disabled = kind !== 'POLYGON' || !geoportalAggregateWkt;
-      geoAggregateStatus.textContent = kind === 'POLYGON'
-        ? 'Połączona geometria ' + kind + ' dla ' + data.parcelIds.length + ' działek jest widoczna na mapie (EPSG:4326). Możesz zatwierdzić zapis jako granicę otwartego pola.'
-        : 'ULDK zwrócił MULTIPOLYGON. Podgląd jest dostępny, ale zapis jest zablokowany, aby nie zgubić oddzielnych części obszaru.';
+      const components = splitGeoportalPolygonComponents(data.geometryWkt);
+      if (!components.length) throw new Error('ULDK zwrócił geometrię, której nie można bezpiecznie podzielić na części POLYGON.');
+      geoportalComponents = components;
+      geoComponentSelect.replaceChildren();
+      if (components.length > 1) {
+        components.forEach((component, index) => {
+          const option = document.createElement('option');
+          option.value = String(index);
+          option.textContent = 'Część ' + (index + 1) + ' — ' + component.rings + ' pierścieni';
+          geoComponentSelect.append(option);
+        });
+        geoComponentWrap.hidden = false;
+        geoComponentSelect.value = '0';
+        selectGeoportalComponent(0, false);
+        geoAggregateStatus.textContent = 'ULDK zwrócił MULTIPOLYGON z ' + components.length + ' oddzielnymi częściami. Wybierz część do podglądu i zapisu. Każdą część zapisuj jako osobne pole.';
+      } else {
+        geoComponentWrap.hidden = true;
+        selectGeoportalComponent(0, false);
+        geoAggregateStatus.textContent = 'Połączona geometria POLYGON dla ' + data.parcelIds.length + ' działek jest widoczna na mapie (EPSG:4326). Możesz zatwierdzić zapis jako granicę otwartego pola.';
+      }
     } catch (error) { geoAggregateStatus.textContent = 'Błąd łączenia: ' + error.message; }
   });
   geoSaveBoundary?.addEventListener('click', e => {
@@ -238,7 +309,7 @@
     askReplaceOuter(() => {
       sendRing(rings[0], false);
       for (const hole of rings.slice(1)) sendRing(hole, true);
-      geoAggregateStatus.textContent = 'Polecenia zapisu wysłane: obrys zewnętrzny (' + rings[0].length + ' punktów) oraz ' + (rings.length - 1) + ' granic wewnętrznych. Czekaj na potwierdzenie zapisu w AgOpenWeb.';
+      geoAggregateStatus.textContent = 'Wysłano polecenia zapisu wybranej części: obrys zewnętrzny (' + rings[0].length + ' punktów) oraz ' + (rings.length - 1) + ' granic wewnętrznych. Czekaj na potwierdzenie zapisu w AgOpenWeb. Pozostałe części MULTIPOLYGON wymagają osobnych pól.';
     });
   });
   close.addEventListener('pointerdown', e => { e.stopPropagation(); panel.hidden = true; });
