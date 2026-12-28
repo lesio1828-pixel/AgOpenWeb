@@ -51,9 +51,11 @@
       return;
     }
     const knownParcelIds = new Set(geoportalFound.map(x => String(x.parcelId).toLocaleLowerCase('pl')));
+    const selectedParcelIds = new Set(geoSelectedIds().map(x => x.toLocaleLowerCase('pl')));
     const unknownParcelIds = parcelIds.filter(id => !knownParcelIds.has(id.toLocaleLowerCase('pl')));
-    if (unknownParcelIds.length) {
-      result.textContent = 'Nie można zapisać zabiegu: część identyfikatorów nie pochodzi z aktualnego wyboru Geoportalu. Wyszukaj i przenieś działki ponownie.';
+    const unselectedParcelIds = parcelIds.filter(id => !selectedParcelIds.has(id.toLocaleLowerCase('pl')));
+    if (unknownParcelIds.length || unselectedParcelIds.length) {
+      result.textContent = 'Nie można zapisać zabiegu: identyfikatory muszą pochodzić z aktualnego zaznaczenia działek Geoportalu. Wróć do Geoportalu i przenieś właściwe działki ponownie.';
       return;
     }
     const now = new Date();
