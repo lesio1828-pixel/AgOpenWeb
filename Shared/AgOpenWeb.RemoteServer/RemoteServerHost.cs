@@ -513,15 +513,24 @@ public sealed class RemoteServerHost
             var records = agroChemTreatments?.GetAll() ?? Array.Empty<AgroChemTreatmentRecord>();
             return SimpleWebServer.Response.Text(JsonSerializer.Serialize(records, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
         });
-        server.MapGet("/api/agrochem/treatments/history", req =>
+        server.MapPost("/api/agrochem/treatments/history", 16 * 1024, req =>
         {
-            var parcelIds = req.Query.TryGetValue("parcelIds", out var rawIds)
-                ? rawIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                : Array.Empty<string>();
-            var product = req.Query.TryGetValue("product", out var pName) ? pName : string.Empty;
-            var crop = req.Query.TryGetValue("crop", out var cropName) ? cropName : string.Empty;
-            var dates = agroChemTreatments?.GetPreviousApplicationDates(parcelIds, product, crop) ?? Array.Empty<DateOnly>();
-            return SimpleWebServer.Response.Text(JsonSerializer.Serialize(new { dates, count = dates.Count }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
+            try
+            {
+                using var document = JsonDocument.Parse(req.Body);
+                var root = document.RootElement;
+                var parcelIds = root.TryGetProperty("parcelIds", out var ids)
+                    ? ids.EnumerateArray().Select(x => x.GetString() ?? string.Empty).Where(x => x.Length > 0).ToArray()
+                    : Array.Empty<string>();
+                var product = root.TryGetProperty("product", out var productValue) ? productValue.GetString() ?? string.Empty : string.Empty;
+                var crop = root.TryGetProperty("crop", out var cropValue) ? cropValue.GetString() ?? string.Empty : string.Empty;
+                var dates = agroChemTreatments?.GetPreviousApplicationDates(parcelIds, product, crop) ?? Array.Empty<DateOnly>();
+                return Task.FromResult(SimpleWebServer.Response.Text(JsonSerializer.Serialize(new { dates, count = dates.Count }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore));
+            }
+            catch (JsonException)
+            {
+                return Task.FromResult(new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes("{\"error\":\"Invalid JSON\"}"), noStore));
+            }
         });
         server.MapPost("/api/agrochem/treatments", 32 * 1024, req =>
         {
