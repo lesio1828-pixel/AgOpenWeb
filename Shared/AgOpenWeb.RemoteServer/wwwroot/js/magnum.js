@@ -1047,11 +1047,18 @@
     }
   }
 
+  let agroTreatmentRecords = [];
+  let agroTrackSelectedRecord = null;
+  let agroTrackOverlap = null;
+  let agroTrackSelectionVersion = 0;
+  let agroTrackDistanceMetres = 0;
+
   async function refreshAgroTreatments() {
     try {
       const response = await fetch('/api/agrochem/treatments', { cache: 'no-store' });
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const records = await response.json();
+      agroTreatmentRecords = Array.isArray(records) ? records : [];
       const status = document.getElementById('ag-treatment-status');
       if (status) status.textContent = 'Ewidencja zabiegów: ' + records.length + ' zapisanych';
       const list = document.getElementById('ag-treatment-list');
@@ -1079,11 +1086,336 @@
           list.append(empty);
         }
       }
+      if (!document.getElementById('ag-track-viewer')?.hidden) renderAgroTrackRecords();
     } catch (error) {
       const status = document.getElementById('ag-treatment-status');
       if (status) status.textContent = 'Nie można odczytać ewidencji: ' + error.message;
     }
   }
+  const agTrackViewer = document.getElementById('ag-track-viewer');
+  const agTrackRecords = document.getElementById('ag-track-records');
+  const agTrackCanvas = document.getElementById('ag-track-canvas');
+  const agTrackDetails = document.getElementById('ag-track-details');
+  const agTrackField = document.getElementById('ag-track-field-filter');
+  const agTrackSearch = document.getElementById('ag-track-search');
+  const agTrackFrom = document.getElementById('ag-track-from');
+  const agTrackTo = document.getElementById('ag-track-to');
+  const agTrackOverlapToggle = document.getElementById('ag-track-show-overlap');
+  const agTrackExport = document.getElementById('ag-track-export');
+
+  function normalizeAgroTrackSearch(value) {
+    return String(value ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase();
+  }
+
+  function agroTrackPoints(record) {
+    return Array.isArray(record?.coverageTrackPoints) ? record.coverageTrackPoints.filter(point =>
+      Number.isFinite(Number(point?.easting)) && Number.isFinite(Number(point?.northing))) : [];
+  }
+
+  function agroTrackDistance(points) {
+    let distance = 0;
+    let previous = null;
+    for (const point of points) {
+      if (point.startsNewSegment) previous = null;
+      if (previous) distance += Math.hypot(Number(point.easting) - Number(previous.easting),
+        Number(point.northing) - Number(previous.northing));
+      previous = point;
+    }
+    return distance;
+  }
+
+  function clearAgroTrackSelection(message = 'Wybierz zapisany zabieg ze śladem GPS.') {
+    agroTrackSelectedRecord = null;
+    agroTrackOverlap = null;
+    agroTrackDistanceMetres = 0;
+    if (agTrackDetails) agTrackDetails.textContent = message;
+    if (agTrackExport) agTrackExport.disabled = true;
+    drawAgroTrack();
+  }
+
+  function renderAgroTrackRecords() {
+    if (!agTrackRecords || !agTrackField) return;
+    const currentField = agTrackField.value;
+    const fields = [...new Set(agroTreatmentRecords.map(record => String(record.fieldName || '').trim()).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, 'pl', { sensitivity: 'base' }));
+    agTrackField.replaceChildren();
+    const allFields = document.createElement('option');
+    allFields.value = '';
+    allFields.textContent = 'Wszystkie pola';
+    agTrackField.append(allFields);
+    for (const field of fields) {
+      const option = document.createElement('option');
+      option.value = field;
+      option.textContent = field;
+      agTrackField.append(option);
+    }
+    agTrackField.value = fields.includes(currentField) ? currentField : '';
+
+    const query = normalizeAgroTrackSearch(agTrackSearch?.value || '');
+    const from = agTrackFrom?.value || '';
+    const to = agTrackTo?.value || '';
+    agTrackRecords.replaceChildren();
+    if (from && to && from > to) {
+      agTrackRecords.textContent = 'Data „Od” jest późniejsza niż data „Do”.';
+      clearAgroTrackSelection('Nieprawidłowy zakres dat.');
+      return;
+    }
+
+    const matches = agroTreatmentRecords.filter(record => {
+      const field = String(record.fieldName || '');
+      if (agTrackField.value && field !== agTrackField.value) return false;
+      const date = String(record.appliedAt || '').slice(0, 10);
+      if (from && date && date < from) return false;
+      if (to && date && date > to) return false;
+      const searchable = normalizeAgroTrackSearch([record.fieldName, record.product, record.crop, record.target].join(' '));
+      return !query || searchable.includes(query);
+    });
+    const count = document.createElement('small');
+    count.textContent = 'Wyniki: ' + matches.length + ' · ze śladem GPS: ' +
+      matches.filter(record => agroTrackPoints(record).length > 1).length;
+    agTrackRecords.append(count);
+
+    for (const record of matches) {
+      const points = agroTrackPoints(record);
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'ag-track-record' + (record === agroTrackSelectedRecord ? ' selected' : '');
+      const title = document.createElement('strong');
+      title.textContent = [record.product, record.fieldName].filter(Boolean).join(' — ') || 'Zabieg bez nazwy';
+      const detail = document.createElement('small');
+      const date = record.appliedAt ? new Date(record.appliedAt).toLocaleString() : '—';
+      detail.textContent = date + ' · ' + (record.crop || '—') + ' · ' +
+        (points.length ? points.length + ' pkt GPS' : 'brak śladu GPS') +
+        (record.coverageAreaHa == null ? '' : ' · ' + Number(record.coverageAreaHa).toFixed(3) + ' ha');
+      button.append(title, detail);
+      button.addEventListener('click', () => selectAgroTrackRecord(record));
+      agTrackRecords.append(button);
+    }
+    if (!matches.length) {
+      const empty = document.createElement('small');
+      empty.textContent = 'Brak zabiegów spełniających filtry.';
+      agTrackRecords.append(empty);
+      clearAgroTrackSelection('Brak zabiegów spełniających wybrane filtry.');
+    } else if (agroTrackSelectedRecord && !matches.includes(agroTrackSelectedRecord)) {
+      clearAgroTrackSelection('Wybrany zabieg nie spełnia już filtrów.');
+    } else if (!agroTrackSelectedRecord) {
+      const firstWithTrack = matches.find(record => agroTrackPoints(record).length > 1) || matches[0];
+      selectAgroTrackRecord(firstWithTrack);
+    }
+  }
+
+  async function selectAgroTrackRecord(record) {
+    agroTrackSelectedRecord = record;
+    agroTrackOverlap = null;
+    const points = agroTrackPoints(record);
+    agroTrackDistanceMetres = agroTrackDistance(points);
+    if (agTrackExport) agTrackExport.disabled = points.length < 2;
+    if (agTrackDetails) {
+      agTrackDetails.textContent = 'Obliczam dane śladu GPS…';
+    }
+    renderAgroTrackRecordsSelection();
+    if (points.length < 2) {
+      if (agTrackDetails) agTrackDetails.textContent = 'Ten zabieg nie ma co najmniej dwóch poprawnych punktów śladu GPS.';
+      drawAgroTrack();
+      return;
+    }
+    drawAgroTrack();
+    const version = ++agroTrackSelectionVersion;
+    if (!(Number(record.effectiveSprayWidthMetres) > 0)) {
+      if (agTrackDetails) agTrackDetails.textContent = 'Punkty śladu: ' + points.length +
+        ' · dystans: ' + agroTrackDistanceMetres.toFixed(0) + ' m · brak prawidłowej szerokości roboczej do analizy nakładek.';
+      return;
+    }
+    try {
+      const response = await fetch('/api/agrochem/gps-overlap', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ points, effectiveSprayWidthMetres: Number(record.effectiveSprayWidthMetres) })
+      });
+      const data = await response.json();
+      if (version !== agroTrackSelectionVersion || record !== agroTrackSelectedRecord) return;
+      if (!response.ok) throw new Error(data.error || 'HTTP ' + response.status);
+      agroTrackOverlap = data;
+      if (agTrackDetails) {
+        const segments = points.filter(point => point.startsNewSegment).length || 1;
+        agTrackDetails.textContent = (record.appliedAt ? new Date(record.appliedAt).toLocaleString() : '—') +
+          ' · Pole: ' + (record.fieldName || '—') + ' · Uprawa: ' + (record.crop || '—') +
+          ' · Preparat: ' + (record.product || '—') + ' · Cel: ' + (record.target || '—') +
+          '\\nPunkty GPS: ' + points.length + ' · Odcinki: ' + segments +
+          ' · Dystans: ' + agroTrackDistanceMetres.toFixed(0) + ' m · Pokrycie: ' +
+          (record.coverageAreaHa == null ? '—' : Number(record.coverageAreaHa).toFixed(3) + ' ha') +
+          ' · Etykieta: ' + (record.labelVerification || 'NOT_VERIFIED') +
+          (record.coverageTrackPointsTruncated ? '\\nUwaga: zapisany ślad jest ucięty do limitu punktów.' : '') +
+          (data.hasPotentialOverlap
+            ? '\\nMożliwe nakładki: ' + data.potentialOverlapPairs + ' par · maks. szacowana szerokość: ' +
+              Number(data.maximumPotentialOverlapWidthMetres).toFixed(1) + ' m.'
+            : '\\nNie wykryto długich, równoległych odcinków sugerujących nakładanie.') +
+          '\\nTo diagnostyka geometrii trasy, nie dowód przepływu cieczy ani wykonania oprysku.';
+      }
+      drawAgroTrack();
+      renderAgroTrackRecordsSelection();
+    } catch (error) {
+      if (version !== agroTrackSelectionVersion) return;
+      if (agTrackDetails) agTrackDetails.textContent = 'Analiza nakładek niedostępna: ' + error.message +
+        '\\nŚlad pozostaje dostępny do podglądu; nie zmienia to zapisanej powierzchni pokrycia.';
+    }
+  }
+
+  function renderAgroTrackRecordsSelection() {
+    if (!agTrackRecords) return;
+    for (const button of agTrackRecords.querySelectorAll('.ag-track-record')) {
+      const index = [...agTrackRecords.querySelectorAll('.ag-track-record')].indexOf(button);
+      const selectedRecord = agTrackRecordAtVisibleIndex(index);
+      button.classList.toggle('selected', selectedRecord === agroTrackSelectedRecord);
+    }
+  }
+
+  function agTrackRecordAtVisibleIndex(index) {
+    const field = agTrackField?.value || '';
+    const query = normalizeAgroTrackSearch(agTrackSearch?.value || '');
+    const from = agTrackFrom?.value || '';
+    const to = agTrackTo?.value || '';
+    const matches = agroTreatmentRecords.filter(record => {
+      const recordField = String(record.fieldName || '');
+      if (field && recordField !== field) return false;
+      const date = String(record.appliedAt || '').slice(0, 10);
+      if (from && date && date < from) return false;
+      if (to && date && date > to) return false;
+      const searchable = normalizeAgroTrackSearch([record.fieldName, record.product, record.crop, record.target].join(' '));
+      return !query || searchable.includes(query);
+    });
+    return matches[index];
+  }
+
+  function drawAgroTrack() {
+    if (!agTrackCanvas) return;
+    const width = agTrackCanvas.clientWidth;
+    const height = agTrackCanvas.clientHeight;
+    if (width < 10 || height < 10) return;
+    const ratio = Math.max(1, window.devicePixelRatio || 1);
+    agTrackCanvas.width = Math.round(width * ratio);
+    agTrackCanvas.height = Math.round(height * ratio);
+    const ctx = agTrackCanvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    ctx.fillStyle = '#111922';
+    ctx.fillRect(0, 0, width, height);
+    ctx.strokeStyle = '#253342';
+    ctx.lineWidth = 1;
+    for (let i = 1; i < 10; i++) {
+      const x = width * i / 10, y = height * i / 10;
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+    }
+    const points = agroTrackPoints(agroTrackSelectedRecord);
+    if (points.length < 2) {
+      ctx.fillStyle = '#c1cbd5';
+      ctx.font = '12px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('Wybierz zabieg zawierający co najmniej dwa punkty GPS', width / 2, height / 2);
+      return;
+    }
+    let minE = Math.min(...points.map(point => Number(point.easting)));
+    let maxE = Math.max(...points.map(point => Number(point.easting)));
+    let minN = Math.min(...points.map(point => Number(point.northing)));
+    let maxN = Math.max(...points.map(point => Number(point.northing)));
+    const rangeE = Math.max(2, maxE - minE);
+    const rangeN = Math.max(2, maxN - minN);
+    const margin = 30;
+    const scale = Math.min((width - margin * 2) / rangeE, (height - margin * 2) / rangeN);
+    const drawWidth = rangeE * scale;
+    const drawHeight = rangeN * scale;
+    const offsetX = (width - drawWidth) / 2;
+    const offsetY = (height - drawHeight) / 2;
+    const px = point => offsetX + (Number(point.easting) - minE) * scale;
+    const py = point => height - offsetY - (Number(point.northing) - minN) * scale;
+
+    ctx.strokeStyle = '#54a9f5';
+    ctx.lineWidth = 3;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    let open = false;
+    ctx.beginPath();
+    for (const point of points) {
+      if (point.startsNewSegment || !open) {
+        if (open) ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(px(point), py(point));
+        open = true;
+      } else ctx.lineTo(px(point), py(point));
+    }
+    if (open) ctx.stroke();
+
+    if (agTrackOverlapToggle?.checked && agroTrackOverlap?.potentialSegments?.length) {
+      ctx.strokeStyle = '#ff8b38';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      for (const segment of agroTrackOverlap.potentialSegments) {
+        ctx.beginPath();
+        ctx.moveTo(offsetX + (segment.startEasting - minE) * scale,
+          height - offsetY - (segment.startNorthing - minN) * scale);
+        ctx.lineTo(offsetX + (segment.endEasting - minE) * scale,
+          height - offsetY - (segment.endNorthing - minN) * scale);
+        ctx.stroke();
+      }
+    }
+    const first = points[0], last = points[points.length - 1];
+    ctx.fillStyle = '#60d394'; ctx.beginPath(); ctx.arc(px(first), py(first), 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f2f4f7'; ctx.beginPath(); ctx.arc(px(last), py(last), 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#c1cbd5'; ctx.font = '10px system-ui'; ctx.textAlign = 'left';
+    ctx.fillText('E: ' + minE.toFixed(1) + '–' + maxE.toFixed(1) + ' m', 7, height - 7);
+    ctx.textAlign = 'right';
+    ctx.fillText('N: ' + minN.toFixed(1) + '–' + maxN.toFixed(1) + ' m', width - 7, height - 7);
+  }
+
+  function exportAgroTrackCsv() {
+    const points = agroTrackPoints(agroTrackSelectedRecord);
+    if (points.length < 2) return;
+    const safeCell = value => '"' + String(value ?? '').replace(/"/g, '""') + '"';
+    const rows = [
+      ['Index', 'Easting_local_m', 'Northing_local_m', 'Nowy_odcinek', 'Informacja'].map(safeCell).join(';')
+    ];
+    points.forEach((point, index) => rows.push([
+      String(index + 1), Number(point.easting).toString(), Number(point.northing).toString(),
+      point.startsNewSegment ? 'TAK' : 'NIE',
+      'Lokalny ślad przejazdu GPS; nie jest współrzędną WGS84 ani dowodem opryskania'
+    ].map(safeCell).join(';')));
+    const blob = new Blob(['\\uFEFF' + rows.join('\\r\\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const date = agroTrackSelectedRecord?.appliedAt ? String(agroTrackSelectedRecord.appliedAt).slice(0, 10) : 'zabieg';
+    link.href = url;
+    link.download = 'AgroChem_slad_GPS_' + date + '.csv';
+    document.body.append(link); link.click(); link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  document.getElementById('ag-track-open')?.addEventListener('click', () => {
+    if (!agTrackViewer) return;
+    agTrackViewer.hidden = false;
+    renderAgroTrackRecords();
+    agTrackViewer.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    drawAgroTrack();
+  });
+  document.getElementById('ag-track-close')?.addEventListener('click', () => {
+    if (agTrackViewer) agTrackViewer.hidden = true;
+  });
+  [agTrackSearch, agTrackField, agTrackFrom, agTrackTo].forEach(element => {
+    element?.addEventListener(element === agTrackSearch ? 'input' : 'change', renderAgroTrackRecords);
+  });
+  document.getElementById('ag-track-clear')?.addEventListener('click', () => {
+    if (agTrackSearch) agTrackSearch.value = '';
+    if (agTrackField) agTrackField.value = '';
+    if (agTrackFrom) agTrackFrom.value = '';
+    if (agTrackTo) agTrackTo.value = '';
+    renderAgroTrackRecords();
+  });
+  agTrackOverlapToggle?.addEventListener('change', drawAgroTrack);
+  agTrackExport?.addEventListener('click', exportAgroTrackCsv);
+  window.addEventListener('resize', () => {
+    if (!agTrackViewer?.hidden) drawAgroTrack();
+  });
+
   document.getElementById('ag-export-treatments')?.addEventListener('click', async () => {
     const button = document.getElementById('ag-export-treatments');
     button.disabled = true;
