@@ -89,6 +89,33 @@ public class KmlImportTests
         try { System.IO.Directory.Delete(_root, true); } catch { }
     }
 
+    [Test]
+    public void OversizedPlainKml_IsRejectedBeforeReadingIntoMemory()
+    {
+        var path = System.IO.Path.Combine(_root, "oversized.kml");
+        using (var stream = System.IO.File.Create(path))
+            stream.SetLength(32L * 1024 * 1024 + 1);
+
+        Assert.Throws<System.IO.InvalidDataException>(() =>
+            AgOpenWeb.Services.Kml.KmlBoundaryFile.OpenKmlText(path));
+    }
+
+    [Test]
+    public void OversizedKmzEntry_IsRejectedFromItsDeclaredExpandedLength()
+    {
+        var path = System.IO.Path.Combine(_root, "oversized.kmz");
+        using (var archive = new System.IO.Compression.ZipArchive(
+                   System.IO.File.Create(path), System.IO.Compression.ZipArchiveMode.Create))
+        {
+            var entry = archive.CreateEntry("doc.kml");
+            using var output = entry.Open();
+            output.Write(new byte[32 * 1024 * 1024 + 1]);
+        }
+
+        Assert.Throws<System.IO.InvalidDataException>(() =>
+            AgOpenWeb.Services.Kml.KmlBoundaryFile.OpenKmlText(path));
+    }
+
     private Boundary Import(string kml, string fileName = "north.kml")
     {
         System.IO.File.WriteAllText(System.IO.Path.Combine(AppDataRoot.Documents, "Import", fileName), kml);
