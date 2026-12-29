@@ -21,9 +21,16 @@ public static class AgroChemXlsxInspector
         {
             using var archive = new ZipArchive(input, ZipArchiveMode.Read, leaveOpen: true);
             // Reject ZIP bombs and oversized workbook parts before XML parsing.
-            if (archive.Entries.Count > 256 || archive.Entries.Sum(entry => entry.Length) > 30L * 1024 * 1024
-                || archive.Entries.Any(entry => entry.Length > 20L * 1024 * 1024))
-            { result.Errors.Add("Rozpakowany skoroszyt przekracza bezpieczny limit 30 MB."); return result; }
+            if (archive.Entries.Count > 256)
+            { result.Errors.Add("Skoroszyt zawiera więcej niż 256 elementów ZIP."); return result; }
+            long expandedBytes = 0;
+            foreach (var zipEntry in archive.Entries)
+            {
+                if (zipEntry.Length < 0 || zipEntry.Length > 30L * 1024 * 1024 - expandedBytes
+                    || zipEntry.Length > 20L * 1024 * 1024)
+                { result.Errors.Add("Rozpakowany skoroszyt przekracza bezpieczny limit 30 MB."); return result; }
+                expandedBytes += zipEntry.Length;
+            }
             var workbookEntry = archive.GetEntry("xl/workbook.xml");
             var relsEntry = archive.GetEntry("xl/_rels/workbook.xml.rels");
             if (workbookEntry is null || relsEntry is null)
@@ -32,7 +39,12 @@ public static class AgroChemXlsxInspector
             var relationships = ReadXml(relsEntry);
             var targets = relationships.Root?.Elements(PackageRel + "Relationship")
                 .Where(x => x.Attribute("Id") is not null)
-                .ToDictionary(x => (string)x.Attribute("Id")!, x => ResolvePath((string?)x.Attribute("Target")), StringComparer.Ordinal)
+                .GroupBy(x => (string)x.Attribute("Id")!, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group =>
+                {
+                    if (group.Count() != 1) throw new InvalidDataException("Powtórzony identyfikator relacji XLSX.");
+                    return ResolvePath((string?)group.First().Attribute("Target"));
+                }, StringComparer.Ordinal)
                 ?? new Dictionary<string, string>();
             var shared = ReadSharedStrings(archive);
             foreach (var sheet in workbook.Descendants(Main + "sheet"))
@@ -61,6 +73,7 @@ public static class AgroChemXlsxInspector
         }
         catch (InvalidDataException ex) { result.Errors.Add("Nieprawidłowy plik XLSX: " + ex.Message); }
         catch (XmlException ex) { result.Errors.Add("Nie można odczytać struktury XLSX: " + ex.Message); }
+        catch (ArgumentException ex) { result.Errors.Add("Nieprawidłowe relacje w XLSX: " + ex.Message); }
         catch (IOException ex) { result.Errors.Add("Błąd odczytu XLSX: " + ex.Message); }
         if (result.Sheets.Count == 0 && result.Errors.Count == 0) result.Errors.Add("Skoroszyt nie zawiera arkuszy.");
         return result;
@@ -105,9 +118,29 @@ public static class AgroChemXlsxInspector
     private static string ResolvePath(string? target)
     {
         if (string.IsNullOrWhiteSpace(target)) return "";
-        target = target.Replace('\\', '/');
-        if (target.StartsWith('/')) return target.TrimStart('/');
-        return target.StartsWith("xl/", StringComparison.Ordinal) ? target : "xl/" + target;
+        target = Uri.UnescapeDataString(target).Replace('\\', '/');
+        if (target.Any(char.IsControl) || target.Contains(':') || target.Contains('?') || target.Contains('#'))
+            return "";
+
+        var rooted = target.StartsWith('/', StringComparison.Ordinal)
+            || target.StartsWith("xl/", StringComparison.Ordinal);
+        var segments = new List<string>();
+        if (!rooted) segments.Add("xl");
+        foreach (var segment in target.Split('/'))
+        {
+            if (segment.Length == 0 || segment == ".") continue;
+            if (segment == "..")
+            {
+                if (segments.Count == 0) return "";
+                segments.RemoveAt(segments.Count - 1);
+                continue;
+            }
+            if (segment is "." or ".." || segment.Contains('\\')) return "";
+            segments.Add(segment);
+        }
+        if (segments.Count == 0 || segments.Any(x => x.Length == 0)) return "";
+        var resolved = string.Join('/', segments);
+        return resolved.StartsWith("xl/", StringComparison.Ordinal) ? resolved : "";
     }
 }
 public sealed class AgroChemXlsxInspection
