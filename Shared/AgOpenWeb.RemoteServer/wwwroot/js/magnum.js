@@ -320,6 +320,13 @@
     return false;
   }
 
+  // Warn before a browser/WebView shutdown or reload can discard an unsaved GPS track.
+  window.addEventListener('beforeunload', event => {
+    if (!spraySession) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
+
   open.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = !modules.hidden; panel.hidden = true; if (geoPanel) endMapTap(); geoPanel.hidden = true; });
   modulesClose?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; });
   document.getElementById('module-magnum')?.addEventListener('pointerdown', e => {
