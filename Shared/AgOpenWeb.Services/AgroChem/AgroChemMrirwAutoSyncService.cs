@@ -32,9 +32,12 @@ public sealed class AgroChemMrirwAutoSyncService
         var registerHtml = await RetryAsync(() => Client.GetStringAsync(RegisterPage, cancellationToken), cancellationToken).ConfigureAwait(false);
 
         progress?.Report(new("Odnajduję trzy oficjalne załączniki MRiRW…"));
-        var useUri = FindAttachmentUrl(useHtml, UsePage, ".xlsx", "Rejestr_zastosowanie");
-        var registerUri = FindAttachmentUrl(registerHtml, RegisterPage, ".xlsx", "rejestr_sor");
-        var labelsUri = FindAttachmentUrl(registerHtml, RegisterPage, ".zip", "etykiety");
+        var useAttachment = FindAttachment(useHtml, UsePage, ".xlsx", "Rejestr_zastosowanie");
+        var registerAttachment = FindAttachment(registerHtml, RegisterPage, ".xlsx", "rejestr_sor");
+        var labelsAttachment = FindAttachment(registerHtml, RegisterPage, ".zip", "etykiety");
+        var useUri = useAttachment.Url;
+        var registerUri = registerAttachment.Url;
+        var labelsUri = labelsAttachment.Url;
 
         // Download sequentially: the official labels archive can exceed 35 MB.
         var useBytes = await DownloadAsync(useUri, "Baza zastosowań MRiRW", progress, cancellationToken).ConfigureAwait(false);
@@ -61,6 +64,17 @@ public sealed class AgroChemMrirwAutoSyncService
         {
             registerImportError = ex.Message;
         }
+
+        var retrievedAt = DateTimeOffset.Now;
+        var sourceFiles = new[]
+        {
+            CreateSourceMetadata("use-search", "MRiRW – Wyszukiwarka zastosowań", useUri,
+                useAttachment.LinkText, useBytes, ExtractPageUpdateDate(useHtml), retrievedAt, "Rejestr_zastosowanie.xlsx"),
+            CreateSourceMetadata("register", "MRiRW – Rejestr środków ochrony roślin", registerUri,
+                registerAttachment.LinkText, registerBytes, ExtractPageUpdateDate(registerHtml), retrievedAt, "Rejestr_srodkow.xlsx"),
+            CreateSourceMetadata("labels", "MRiRW – Etykiety, zezwolenia i decyzje", labelsUri,
+                labelsAttachment.LinkText, labelsBytes, ExtractPageUpdateDate(registerHtml), retrievedAt, "Etykiety_zezwolenia_decyzje.zip")
+        };
 
         var directory = Path.Combine(AppDataRoot.Documents, "AgroChem", "MRiRW");
         Directory.CreateDirectory(directory);
@@ -117,13 +131,14 @@ public sealed class AgroChemMrirwAutoSyncService
             registerImportError is null ? "" : "Błąd odczytu rejestru: " + registerImportError,
             labelIndexError is null ? "" : "Błąd indeksu etykiet: " + labelIndexError);
         File.WriteAllText(Path.Combine(directory, "aktualizacja.txt"), metadata, new UTF8Encoding(false));
+        SaveSourceMetadata(directory, sourceFiles);
         progress?.Report(new("Aktualizacja MRiRW zakończona."));
 
         return new(imported.Records.Count, registerProducts.Count,
             useBytes.LongLength, registerBytes.LongLength, labelsBytes.LongLength,
             labelPdfCount, labelTextCount, labelEmptyCount, labelErrorCount, labelTextCharacters,
             registerImportError, labelIndexError, retrievedOn,
-            useUri.AbsoluteUri, registerUri.AbsoluteUri, labelsUri.AbsoluteUri);
+            useUri.AbsoluteUri, registerUri.AbsoluteUri, labelsUri.AbsoluteUri, sourceFiles);
     }
 
     private static HttpClient CreateClient()
@@ -152,7 +167,12 @@ public sealed class AgroChemMrirwAutoSyncService
     internal static Uri FindWorkbookUrl(string html, string pageUrl) =>
         FindAttachmentUrl(html, pageUrl, ".xlsx", "Rejestr_zastosowanie");
 
-    internal static Uri FindAttachmentUrl(string html, string pageUrl, string extension, string nameHint)
+    private sealed record AttachmentInfo(Uri Url, string LinkText);
+
+    internal static Uri FindAttachmentUrl(string html, string pageUrl, string extension, string nameHint) =>
+        FindAttachment(html, pageUrl, extension, nameHint).Url;
+
+    private static AttachmentInfo FindAttachment(string html, string pageUrl, string extension, string nameHint)
     {
         ArgumentNullException.ThrowIfNull(html);
         if (!Uri.TryCreate(pageUrl, UriKind.Absolute, out var pageUri))
@@ -166,7 +186,7 @@ public sealed class AgroChemMrirwAutoSyncService
             var href = Regex.Match(attrs, "\\bhref\\s*=\\s*[\"'](?<url>[^\"']+)[\"']", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             if (!href.Success) continue;
             var body = WebUtility.HtmlDecode(Regex.Replace(anchor.Groups["body"].Value, "<.*?>", " "))
-                .Replace('\u00a0', ' ');
+                .Replace('\u00a0', ' ').Trim();
             var decoded = WebUtility.HtmlDecode(href.Groups["url"].Value);
             var searchable = Normalize(body + " " + decoded + " " + attrs).Replace("_", "", StringComparison.Ordinal);
             if (!searchable.Contains(hint, StringComparison.Ordinal)
@@ -176,10 +196,62 @@ public sealed class AgroChemMrirwAutoSyncService
                 && uri.Scheme == Uri.UriSchemeHttps
                 && (uri.Host.Equals("gov.pl", StringComparison.OrdinalIgnoreCase)
                     || uri.Host.EndsWith(".gov.pl", StringComparison.OrdinalIgnoreCase)))
-                return uri;
+                return new(uri, body);
         }
         throw new InvalidDataException("Na oficjalnej stronie MRiRW nie znaleziono załącznika „"
             + nameHint + "*." + extension.TrimStart('.') + "”. Strona mogła zmienić nazwę lub sposób publikacji pliku.");
+    }
+
+    private static DateOnly? ExtractPageUpdateDate(string html)
+    {
+        var visible = WebUtility.HtmlDecode(Regex.Replace(html ?? "", "<.*?>", " "));
+        var match = Regex.Match(visible,
+            @"(?:aktualizacja|update)\\s*(?:/\\s*update)?\\s*[-–:]?\\s*(?<date>\\d{1,2}\\.\\d{1,2}\\.\\d{4})",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        if (!match.Success) return null;
+        return DateOnly.TryParseExact(match.Groups["date"].Value, "dd.MM.yyyy",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed) ? parsed : null;
+    }
+
+    private static AgroChemSourceFileMetadata CreateSourceMetadata(
+        string key, string sourceName, Uri sourceUrl, string linkText, byte[] bytes,
+        DateOnly? pageUpdateDate, DateTimeOffset retrievedAt, string fallbackFileName)
+    {
+        var fileMatch = Regex.Match(linkText ?? "", @"(?<file>[^\\s<>""']+\\.(?:xlsx|zip))",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var originalFileName = fileMatch.Success ? fileMatch.Groups["file"].Value : fallbackFileName;
+        var labelDate = Regex.Match(originalFileName, @"(?<date>20\\d{6})");
+        DateOnly? publicationDate = pageUpdateDate;
+        if (labelDate.Success && DateOnly.TryParseExact(labelDate.Groups["date"].Value, "yyyyMMdd",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out var dateFromName))
+            publicationDate = dateFromName;
+        var publicationLabel = string.IsNullOrWhiteSpace(linkText) ? null : linkText;
+        return new(key, sourceName, sourceUrl.AbsoluteUri, originalFileName, publicationDate,
+            publicationLabel, retrievedAt, bytes.LongLength, AgroChemDataSources.CalculateSha256(bytes));
+    }
+
+    private static void SaveSourceMetadata(string directory, IReadOnlyList<AgroChemSourceFileMetadata> sourceFiles)
+    {
+        var path = Path.Combine(directory, "source-metadata.json");
+        var archiveDirectory = Path.Combine(directory, "archive");
+        Directory.CreateDirectory(archiveDirectory);
+        if (File.Exists(path))
+        {
+            var archived = Path.Combine(archiveDirectory,
+                "source-metadata-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture) + ".json");
+            File.Copy(path, archived, overwrite: false);
+        }
+        var temporary = path + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary,
+                System.Text.Json.JsonSerializer.Serialize(sourceFiles,
+                    new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web) { WriteIndented = true }),
+                new UTF8Encoding(false));
+            if (File.Exists(path)) File.Move(temporary, path, overwrite: true);
+            else File.Move(temporary, path);
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
     private static string Normalize(string value)
@@ -254,4 +326,5 @@ public sealed record AgroChemMrirwSyncResult(
     long UseWorkbookBytes, long RegisterWorkbookBytes, long LabelsArchiveBytes,
     int LabelPdfCount, int LabelTextCount, int LabelEmptyCount, int LabelErrorCount, long LabelTextCharacters,
     string? RegisterImportError, string? LabelIndexError, DateOnly RetrievedOn,
-    string UseSourceUrl, string RegisterSourceUrl, string LabelsSourceUrl);
+    string UseSourceUrl, string RegisterSourceUrl, string LabelsSourceUrl,
+    IReadOnlyList<AgroChemSourceFileMetadata> SourceFiles);
