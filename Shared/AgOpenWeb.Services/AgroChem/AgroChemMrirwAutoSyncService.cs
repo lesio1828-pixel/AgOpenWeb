@@ -206,7 +206,7 @@ public sealed class AgroChemMrirwAutoSyncService
     {
         var visible = WebUtility.HtmlDecode(Regex.Replace(html ?? "", "<.*?>", " "));
         var match = Regex.Match(visible,
-            @"(?:aktualizacja|update)\\s*(?:/\\s*update)?\\s*[-–:]?\\s*(?<date>\\d{1,2}\\.\\d{1,2}\\.\\d{4})",
+            @"(?:aktualizacja|update)\s*(?:/\s*update)?\s*[-–:]?\s*(?<date>\d{1,2}\.\d{1,2}\.\d{4})",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         if (!match.Success) return null;
         return DateOnly.TryParseExact(match.Groups["date"].Value, "dd.MM.yyyy",
@@ -217,10 +217,10 @@ public sealed class AgroChemMrirwAutoSyncService
         string key, string sourceName, Uri sourceUrl, string linkText, byte[] bytes,
         DateOnly? pageUpdateDate, DateTimeOffset retrievedAt, string fallbackFileName)
     {
-        var fileMatch = Regex.Match(linkText ?? "", @"(?<file>[^\\s<>""']+\\.(?:xlsx|zip))",
+        var fileMatch = Regex.Match(linkText ?? "", @"(?<file>[^\s<>""']+\.(?:xlsx|zip))",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         var originalFileName = fileMatch.Success ? fileMatch.Groups["file"].Value : fallbackFileName;
-        var labelDate = Regex.Match(originalFileName, @"(?<date>20\\d{6})");
+        var labelDate = Regex.Match(originalFileName, @"(?<date>20\d{6})");
         DateOnly? publicationDate = pageUpdateDate;
         if (labelDate.Success && DateOnly.TryParseExact(labelDate.Groups["date"].Value, "yyyyMMdd",
             CultureInfo.InvariantCulture, DateTimeStyles.None, out var dateFromName))
