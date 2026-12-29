@@ -550,6 +550,13 @@
   function geoSelectedIds() {
     return [...geoResults.querySelectorAll('input[type="checkbox"]:checked')].map(x => x.value);
   }
+  function sameGeoportalSelection(ids) {
+    const selected = geoSelectedIds();
+    if (ids.length !== selected.length) return false;
+    const expected = [...ids].sort();
+    const actual = [...selected].sort();
+    return expected.every((id, index) => id === actual[index]);
+  }
   function updateGeoActions() {
     const count = geoSelectedIds().length;
     geoTransfer.disabled = count === 0;
@@ -729,7 +736,7 @@
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Błąd ULDK');
-        if (ids.join('|') !== geoSelectedIds().join('|')) throw new Error('Zaznaczenie działek zmieniło się. Powtórz przeniesienie.');
+        if (!sameGeoportalSelection(ids)) throw new Error('Zaznaczenie działek zmieniło się. Powtórz przeniesienie.');
         areaGeometry = data.geometryWkt || null;
       } catch (error) {
         result.textContent = 'Działki przeniesiono, ale powierzchni nie udało się pobrać: ' + error.message + '. Wpisz ją ręcznie.';
@@ -758,7 +765,7 @@
       const response = await fetch('/api/geoportal/aggregate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parcelIds }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Nie udało się połączyć geometrii');
-      if (parcelIds.join('|') !== geoSelectedIds().join('|')) throw new Error('Zaznaczenie działek zmieniło się podczas łączenia. Powtórz operację.');
+      if (!sameGeoportalSelection(parcelIds)) throw new Error('Zaznaczenie działek zmieniło się podczas łączenia. Powtórz operację.');
       const components = splitGeoportalPolygonComponents(data.geometryWkt);
       if (!components.length) throw new Error('Wynik zawiera geometrię, której nie można bezpiecznie podzielić na części POLYGON.');
       geoportalComponents = components;
