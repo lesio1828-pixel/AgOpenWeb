@@ -188,7 +188,7 @@ public sealed class AgroChemLabelArchiveService
                     "Źródło: archiwum ZIP MRiRW",
                     "Data importu: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
                     "Pliki PDF: " + pdfCount.ToString(CultureInfo.InvariantCulture),
-                    "Pliki z tekstem: " + entries.Count.ToString(CultureInfo.InvariantCulture),
+                    "Pliki z tekstem: " + (entries.Count - emptyCount).ToString(CultureInfo.InvariantCulture),
                     "Puste/nieczytelne: " + emptyCount.ToString(CultureInfo.InvariantCulture),
                     "Błędy odczytu: " + errorCount.ToString(CultureInfo.InvariantCulture),
                     "Liczba znaków: " + totalTextCharacters.ToString(CultureInfo.InvariantCulture),
