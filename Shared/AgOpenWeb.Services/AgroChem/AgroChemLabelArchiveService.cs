@@ -210,8 +210,9 @@ public sealed class AgroChemLabelArchiveService
             var matches = new List<AgroChemLabelSearchResult>();
             foreach (var entry in _entries)
             {
-                if (!_textById.TryGetValue(entry.Id, out var text)) continue;
-                var normalizedText = Normalize(text);
+                var hasText = _textById.TryGetValue(entry.Id, out var text);
+                text ??= "";
+                var normalizedText = hasText ? Normalize(text) : "";
                 var normalizedName = Normalize(entry.FileName);
                 if (!terms.All(term => normalizedText.Contains(term, StringComparison.Ordinal)
                     || normalizedName.Contains(term, StringComparison.Ordinal))) continue;
@@ -220,6 +221,7 @@ public sealed class AgroChemLabelArchiveService
                 var snippet = text.Substring(Math.Min(start, text.Length),
                     Math.Min(260, Math.Max(0, text.Length - Math.Min(start, text.Length))))
                     .Replace('\r', ' ').Replace('\n', ' ').Trim();
+                if (!hasText && snippet.Length == 0) snippet = "PDF zapisany, ale nie zawierał tekstu możliwego do indeksowania; otwórz oryginał.";
                 matches.Add(new(entry.Id, entry.FileName, entry.PageCount, snippet));
                 if (matches.Count >= Math.Clamp(limit, 1, 100)) break;
             }
