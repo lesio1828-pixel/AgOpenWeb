@@ -10,7 +10,7 @@ namespace AgOpenWeb.Services.AgroChem;
 /// <summary>Downloads the official MRiRW use workbook, authorization register and label ZIP.</summary>
 public sealed class AgroChemMrirwAutoSyncService
 {
-    private const string UsePage = "https://www.gov.pl/web/rolnictwo/wyszukiwarka-srodkow-ochrony-roslin.";
+    private const string UsePage = "https://www.gov.pl/web/rolnictwo/wyszukiwarka-srodkow-ochrony-roslin;
     private const string RegisterPage = "https://www.gov.pl/web/rolnictwo/rejestr-rodkow-ochrony-roslin";
     private const long MaximumDownloadBytes = 150L * 1024 * 1024;
     private static readonly HttpClient Client = CreateClient();
