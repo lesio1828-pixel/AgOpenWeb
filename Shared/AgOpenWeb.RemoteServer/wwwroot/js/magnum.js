@@ -75,6 +75,68 @@
   let lastAutoSteerState = false;
   let pendingAutoSteerStart = false;
 
+  // Keep a recoverable local copy of an unfinished GPS measurement. The saved
+  // copy is always marked paused: a reload must never resume spray capture.
+  const spraySessionStorageKey = 'agopenweb.agrochem.spray-session.v1';
+  let sprayPersistenceTimer = 0;
+  let sprayPersistenceWarning = '';
+
+  function persistSpraySessionNow() {
+    try {
+      if (!spraySession) {
+        localStorage.removeItem(spraySessionStorageKey);
+        sprayPersistenceWarning = '';
+        return true;
+      }
+      const recoverable = {
+        ...spraySession,
+        running: false,
+        pauseReason: spraySession.running
+          ? 'odzyskano po przerwaniu aplikacji — pomiar wstrzymany'
+          : (spraySession.pauseReason || 'pomiar wstrzymany')
+      };
+      localStorage.setItem(spraySessionStorageKey, JSON.stringify(recoverable));
+      sprayPersistenceWarning = '';
+      return true;
+    } catch (error) {
+      sprayPersistenceWarning = 'Nie udało się zabezpieczyć kopii pomiaru GPS w pamięci urządzenia: ' + error.message;
+      return false;
+    }
+  }
+
+  function scheduleSpraySessionPersistence() {
+    if (sprayPersistenceTimer) window.clearTimeout(sprayPersistenceTimer);
+    sprayPersistenceTimer = window.setTimeout(() => {
+      sprayPersistenceTimer = 0;
+      persistSpraySessionNow();
+    }, 750);
+  }
+
+  function restoreSpraySession() {
+    try {
+      const raw = localStorage.getItem(spraySessionStorageKey);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      const points = saved?.trackPoints;
+      if (!saved || typeof saved !== 'object' || !saved.identity
+        || !Array.isArray(points) || points.length > 10000
+        || !Number.isFinite(saved.areaSqM) || saved.areaSqM < 0
+        || !Number.isFinite(saved.lastAreaSqM)
+        || points.some(point => !point || !Number.isFinite(point.easting) || !Number.isFinite(point.northing))) {
+        localStorage.removeItem(spraySessionStorageKey);
+        return;
+      }
+      spraySession = {
+        ...saved,
+        running: false,
+        trackSegmentPending: true,
+        pauseReason: 'odzyskano niezapisany pomiar po ponownym uruchomieniu — sprawdź dane i wznów ręcznie'
+      };
+    } catch {
+      try { localStorage.removeItem(spraySessionStorageKey); } catch { /* storage may be unavailable */ }
+    }
+  }
+
   function sprayFeedReady() {
     const statusFresh = performance.now() - latestAgroStatusAt < 2000;
     const tickFresh = performance.now() - latestAgroTickAt < 1500;
@@ -124,6 +186,7 @@
   }
 
   function renderSpraySession() {
+    scheduleSpraySessionPersistence();
     const running = !!spraySession?.running;
     const paused = !!spraySession && !running && !spraySession.finalized;
     if (sprayStart) sprayStart.disabled = !!spraySession || !sprayFeedReady() || !sprayWidthReady();
@@ -161,7 +224,8 @@
       + (!identityOk ? ' · zmieniono pole/preparat/uprawę — przywróć dane z chwili rozpoczęcia' : '')
       + (spraySession.coverageReset ? ' · licznik pokrycia został wyzerowany; pomiar może być niepełny' : '')
       + ' · ślad GPS: ' + trackCount + ' pkt'
-      + (spraySession.trackCaptureLimited ? ' · osiągnięto limit punktów śladu' : '');
+      + (spraySession.trackCaptureLimited ? ' · osiągnięto limit punktów śladu' : '')
+      + (sprayPersistenceWarning ? ' · ' + sprayPersistenceWarning : '');
   }
 
   function sampleSprayTrack() {
@@ -304,6 +368,7 @@
     renderSpraySession();
   }, 500);
 
+  restoreSpraySession();
   renderSpraySession();
 
   // Match WinForms: an unfinished GPS spray measurement must remain visible until
@@ -323,6 +388,8 @@
   // Warn before a browser/WebView shutdown or reload can discard an unsaved GPS track.
   window.addEventListener('beforeunload', event => {
     if (!spraySession) return;
+    if (sprayPersistenceTimer) window.clearTimeout(sprayPersistenceTimer);
+    persistSpraySessionNow();
     event.preventDefault();
     event.returnValue = '';
   });
@@ -459,6 +526,7 @@
         : '';
       result.textContent = 'Zabieg zapisany. Kontrola etykiety: ' + data.labelVerification + verificationNote + overlapNote + trackLimitNote;
       if (spraySession?.finalized) spraySession = null;
+      persistSpraySessionNow();
       renderSpraySession();
   refreshAgroTreatments();
     } catch (error) { result.textContent = 'Nie udało się zapisać zabiegu: ' + error.message; }
