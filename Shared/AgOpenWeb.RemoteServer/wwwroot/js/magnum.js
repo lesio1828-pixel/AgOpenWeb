@@ -64,6 +64,7 @@
   let latestAgroScene = null;
   let spraySession = null;
   let lastAutoSteerState = false;
+  let pendingAutoSteerStart = false;
 
   function sprayFeedReady() {
     const statusFresh = performance.now() - latestAgroStatusAt < 2000;
@@ -195,6 +196,7 @@
       if (sprayStatus) sprayStatus.textContent = 'Włączono autoprowadzenie, ale rejestracja oprysku nie ruszyła: wybierz preparat, pole i działki Geoportalu.';
       return false;
     }
+    pendingAutoSteerStart = false;
     spraySession = {
       startedAt: new Date().toISOString(), endedAt: null, areaSqM: 0,
       lastAreaSqM: area, running: true, finalized: false, coverageReset: false,
@@ -210,10 +212,14 @@
     latestAgroTick = event.detail || null;
     latestAgroTickAt = performance.now();
     const autoSteerNow = latestAgroTick?.op?.autoSteer === true;
-    if (autoSteerNow && !lastAutoSteerState && !spraySession)
+    if (autoSteerNow && !lastAutoSteerState) pendingAutoSteerStart = true;
+    if (autoSteerNow && pendingAutoSteerStart && !spraySession && sprayFeedReady())
       startSpraySession(true);
-    if (!autoSteerNow && lastAutoSteerState && spraySession?.running)
-      pauseSpray('autoprowadzenie wyłączone — rejestracja wstrzymana; zakończ zapis zabiegu');
+    if (!autoSteerNow) {
+      pendingAutoSteerStart = false;
+      if (lastAutoSteerState && spraySession?.running)
+        pauseSpray('autoprowadzenie wyłączone — rejestracja wstrzymana; zakończ zapis zabiegu');
+    }
     lastAutoSteerState = autoSteerNow;
     if (spraySession?.running && Number(latestAgroTick?.fix) <= 0)
       pauseSpray('brak fixa GPS — rejestracja wstrzymana');
