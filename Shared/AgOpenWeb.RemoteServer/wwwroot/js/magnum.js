@@ -84,6 +84,11 @@
     };
   }
 
+  function sprayIdentityReady() {
+    const identity = sprayIdentity();
+    return !!identity.product && !!identity.field && !!identity.parcels;
+  }
+
   function activeSceneIdentity() {
     const scene = latestAgroScene;
     return scene?.hasField ? [scene.fieldName || '', scene.originLat, scene.originLon].join('|') : '';
@@ -113,9 +118,17 @@
     if (sprayFinish) sprayFinish.disabled = !spraySession || !!spraySession.finalized;
     if (!sprayStatus) return;
     if (!spraySession) {
-      sprayStatus.textContent = sprayFeedReady()
-        ? 'Pokrycie GPS: połączono. Rozpocznij rejestrację, gdy oprysk będzie włączony.'
-        : 'Pokrycie GPS: oczekiwanie na aktualne dane GPS i licznik pokrycia.';
+      if (pendingAutoSteerStart) {
+        sprayStatus.textContent = !sprayFeedReady()
+          ? 'Autoprowadzenie włączone — oczekiwanie na poprawny fix GPS i licznik pokrycia.'
+          : !sprayIdentityReady()
+            ? 'Autoprowadzenie włączone — wybierz preparat, pole i działki Geoportalu, aby rozpocząć rejestrację.'
+            : 'Autoprowadzenie włączone — uruchamianie rejestracji oprysku.';
+      } else {
+        sprayStatus.textContent = sprayFeedReady()
+          ? 'Pokrycie GPS: połączono. Rozpocznij rejestrację, gdy oprysk będzie włączony.'
+          : 'Pokrycie GPS: oczekiwanie na aktualne dane GPS i licznik pokrycia.';
+      }
       return;
     }
     const ha = spraySession.areaSqM / 10000;
@@ -213,7 +226,8 @@
     latestAgroTickAt = performance.now();
     const autoSteerNow = latestAgroTick?.op?.autoSteer === true;
     if (autoSteerNow && !lastAutoSteerState) pendingAutoSteerStart = true;
-    if (autoSteerNow && pendingAutoSteerStart && !spraySession && sprayFeedReady())
+    if (autoSteerNow && pendingAutoSteerStart && !spraySession
+      && sprayFeedReady() && sprayIdentityReady())
       startSpraySession(true);
     if (!autoSteerNow) {
       pendingAutoSteerStart = false;
