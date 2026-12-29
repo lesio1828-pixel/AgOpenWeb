@@ -112,8 +112,15 @@ public sealed class AgroChemLabelArchiveService
                             using (var source = entry.Open())
                             using (var memory = new MemoryStream())
                             {
-                                source.CopyTo(memory);
-                                if (memory.Length <= 5 || memory.Length > MaxPdfBytes)
+                                var buffer = new byte[8192];
+                                int read;
+                                while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+                                {
+                                    if (memory.Length + read > MaxPdfBytes)
+                                        throw new InvalidDataException("PDF przekracza limit 30 MB po rozpakowaniu.");
+                                    memory.Write(buffer, 0, read);
+                                }
+                                if (memory.Length <= 5)
                                     throw new InvalidDataException("Nieprawidłowy rozmiar PDF.");
                                 pdfBytes = memory.ToArray();
                             }
@@ -194,7 +201,7 @@ public sealed class AgroChemLabelArchiveService
                 if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true);
                 _entries = entries.ToArray();
                 _textById = texts;
-                return new(pdfCount, entries.Count, emptyCount, errorCount, totalTextCharacters, errors);
+                return new(pdfCount, entries.Count - emptyCount, emptyCount, errorCount, totalTextCharacters, errors);
             }
             catch
             {
