@@ -185,6 +185,9 @@ public static class AgroChemGpsOverlapAnalyzer
     }
 }
 
+public sealed record AgroChemGpsOverlapRequest(
+    IReadOnlyList<AgroChemGpsTrackPoint> Points, double EffectiveSprayWidthMetres);
+
 public sealed record AgroChemGpsOverlapSegment(
     double StartEasting, double StartNorthing, double EndEasting, double EndNorthing);
 
