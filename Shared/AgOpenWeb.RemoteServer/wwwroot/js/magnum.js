@@ -89,6 +89,11 @@
     return !!identity.product && !!identity.field && !!identity.parcels;
   }
 
+  function sprayWidthReady() {
+    const width = Number(document.getElementById('ag-width')?.value);
+    return Number.isFinite(width) && width > 0 && width <= 24;
+  }
+
   function activeSceneIdentity() {
     const scene = latestAgroScene;
     return scene?.hasField ? [scene.fieldName || '', scene.originLat, scene.originLon].join('|') : '';
@@ -123,7 +128,9 @@
           ? 'Autoprowadzenie włączone — oczekiwanie na poprawny fix GPS i licznik pokrycia.'
           : !sprayIdentityReady()
             ? 'Autoprowadzenie włączone — wybierz preparat, pole i działki Geoportalu, aby rozpocząć rejestrację.'
-            : 'Autoprowadzenie włączone — uruchamianie rejestracji oprysku.';
+            : !sprayWidthReady()
+              ? 'Autoprowadzenie włączone — wpisz rzeczywistą szerokość oprysku większą od 0 i nie większą niż 24 m.'
+              : 'Autoprowadzenie włączone — uruchamianie rejestracji oprysku.';
       } else {
         sprayStatus.textContent = sprayFeedReady()
           ? 'Pokrycie GPS: połączono. Rozpocznij rejestrację, gdy oprysk będzie włączony.'
@@ -209,6 +216,10 @@
       if (sprayStatus) sprayStatus.textContent = 'Włączono autoprowadzenie, ale rejestracja oprysku nie ruszyła: wybierz preparat, pole i działki Geoportalu.';
       return false;
     }
+    if (!sprayWidthReady()) {
+      if (sprayStatus) sprayStatus.textContent = 'Nie można rozpocząć: wpisz rzeczywistą szerokość oprysku większą od 0 i nie większą niż 24 m.';
+      return false;
+    }
     pendingAutoSteerStart = false;
     spraySession = {
       startedAt: new Date().toISOString(), endedAt: null, areaSqM: 0,
@@ -227,7 +238,7 @@
     const autoSteerNow = latestAgroTick?.op?.autoSteer === true;
     if (autoSteerNow && !lastAutoSteerState) pendingAutoSteerStart = true;
     if (autoSteerNow && pendingAutoSteerStart && !spraySession
-      && sprayFeedReady() && sprayIdentityReady())
+      && sprayFeedReady() && sprayIdentityReady() && sprayWidthReady())
       startSpraySession(true);
     if (!autoSteerNow) {
       pendingAutoSteerStart = false;
