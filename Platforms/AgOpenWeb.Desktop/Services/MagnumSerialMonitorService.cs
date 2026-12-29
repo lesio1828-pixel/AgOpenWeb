@@ -254,17 +254,15 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
             throw new TimeoutException("Magnum Monitor did not complete its protocol handshake.");
         }
 
-        DateTimeOffset? lastTelemetryUtc = null;
+        // Start the watchdog at handshake completion so a silent adapter cannot
+        // remain marked connected forever before its first telemetry frame.
+        var lastTelemetryUtc = DateTimeOffset.UtcNow;
         while (!cancellationToken.IsCancellationRequested)
         {
             var line = await ReadLineAsync(port, cancellationToken).ConfigureAwait(false);
-            if (line is null)
-            {
-                if (lastTelemetryUtc.HasValue &&
-                    DateTimeOffset.UtcNow - lastTelemetryUtc.Value > TimeSpan.FromSeconds(10))
-                    throw new TimeoutException("Brak telemetrii z adaptera przez ponad 10 sekund.");
-                continue;
-            }
+            if (DateTimeOffset.UtcNow - lastTelemetryUtc > TimeSpan.FromSeconds(10))
+                throw new TimeoutException("Brak telemetrii z adaptera przez ponad 10 sekund.");
+            if (line is null) continue;
 
             if (!MagnumTelemetryProtocol.TryParse(line, out var message, out var error))
             {
