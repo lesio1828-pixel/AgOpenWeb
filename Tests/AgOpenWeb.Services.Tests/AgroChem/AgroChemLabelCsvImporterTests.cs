@@ -145,3 +145,26 @@ public sealed class AgroChemLabelCsvImporterTests
     }
 
 }
+
+    [Test]
+    public void Validation_IgnoresApplicationsAfterTreatmentDate()
+    {
+        var use = new AgroChemLabelUse("R-123","Preparat X","Kukurydza","Chwasty","l/ha",0.5m,1m,
+            new DateOnly(2026,1,1),new DateOnly(2027,12,31),10,19,2,7,30,"Etykieta","https://www.gov.pl",new DateOnly(2026,12,1),"1.0");
+        var request = new AgroChemLabelValidationRequest("Preparat X","Kukurydza","Chwasty","l/ha",1m,
+            new DateOnly(2026,12,1),15,[new DateOnly(2026,12,20)],true);
+        var result = AgroChemLabelValidationService.Validate(request,use);
+        Assert.That(result.Issues.Any(x => x.Code == "APPLICATION_LIMIT"), Is.False);
+        Assert.That(result.Issues.Any(x => x.Code == "INTERVAL"), Is.False);
+    }
+
+    [Test]
+    public void Validation_CountsSameDayPreviousApplicationForIntervalAndLimit()
+    {
+        var use = new AgroChemLabelUse("R-123","Preparat X","Kukurydza","Chwasty","l/ha",0.5m,1m,
+            new DateOnly(2026,1,1),new DateOnly(2027,12,31),10,19,2,7,30,"Etykieta","https://www.gov.pl",new DateOnly(2026,12,1),"1.0");
+        var request = new AgroChemLabelValidationRequest("Preparat X","Kukurydza","Chwasty","l/ha",1m,
+            new DateOnly(2026,12,1),15,[new DateOnly(2026,12,1)],true);
+        var result = AgroChemLabelValidationService.Validate(request,use);
+        Assert.That(result.Issues.Any(x => x.Code == "INTERVAL"), Is.True);
+    }

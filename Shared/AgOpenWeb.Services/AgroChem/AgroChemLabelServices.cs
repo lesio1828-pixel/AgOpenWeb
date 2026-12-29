@@ -218,7 +218,12 @@ public static class AgroChemLabelValidationService
             Add("AUTHORIZATION_DATE", "Data zabiegu jest poza okresem ważności zezwolenia.");
         if (request.Bbch is null || request.Bbch < use.MinimumBbch || request.Bbch > use.MaximumBbch)
             Add("BBCH_OUT_OF_RANGE", "Faza BBCH nie mieści się w zakresie etykiety lub nie została podana.");
-        var previous = request.PreviousApplications ?? [];
+        // Entries dated after this treatment are not previous applications. They may
+        // exist when an operator enters older treatments after newer ones.
+        var previous = (request.PreviousApplications ?? [])
+            .Where(date => date <= request.ApplicationDate)
+            .Distinct()
+            .ToArray();
         if (!request.ApplicationHistoryComplete)
             Add("HISTORY_INCOMPLETE", "Nie potwierdzono kompletności historii zabiegów na działce; limit i odstępy pozostają niesprawdzone.");
         if (previous.Count + 1 > use.MaximumApplications) Add("APPLICATION_LIMIT", "Przekroczono maksymalną liczbę zabiegów.");
