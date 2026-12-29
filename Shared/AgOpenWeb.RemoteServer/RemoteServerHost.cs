@@ -931,7 +931,8 @@ public sealed class RemoteServerHost
                     useSourceUrl = result.UseSourceUrl,
                     registerSourceUrl = result.RegisterSourceUrl,
                     labelsSourceUrl = result.LabelsSourceUrl,
-                    note = "Pobrano trzy oficjalne pakiety MRiRW: zastosowania, rejestr środków oraz archiwum etykiet/decyzji. Rejestr i wyszukiwarka są danymi referencyjnymi; zgodność zabiegu nadal wymaga pełnej, aktualnej etykiety."
+                    sourceFiles = result.SourceFiles,
+                    note = "Pobrano trzy oficjalne pakiety MRiRW. Zachowano oryginalne nazwy, oznaczenie publikacji, czas pobrania i sumy SHA-256. Rejestr i wyszukiwarka są danymi referencyjnymi; zgodność zabiegu nadal wymaga pełnej, aktualnej etykiety."
                 };
                 return SimpleWebServer.Response.Text(JsonSerializer.Serialize(payload, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
             }
