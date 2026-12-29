@@ -80,6 +80,7 @@
       parcels: (document.getElementById('ag-parcels')?.value || '').split(',').map(x => x.trim()).filter(Boolean).join('|'),
       product: document.getElementById('ag-product')?.value.trim() || '',
       crop: document.getElementById('ag-crop')?.value || '',
+      width: Number(document.getElementById('ag-width')?.value),
       scene: activeSceneIdentity()
     };
   }
@@ -101,7 +102,7 @@
 
   function sameSprayIdentity(a, b) {
     return !!a && !!b && a.field === b.field && a.parcels === b.parcels
-      && a.product === b.product && a.crop === b.crop && a.scene === b.scene;
+      && a.product === b.product && a.crop === b.crop && a.width === b.width && a.scene === b.scene;
   }
 
   function pauseSpray(reason) {
@@ -116,9 +117,9 @@
   function renderSpraySession() {
     const running = !!spraySession?.running;
     const paused = !!spraySession && !running && !spraySession.finalized;
-    if (sprayStart) sprayStart.disabled = !!spraySession || !sprayFeedReady();
+    if (sprayStart) sprayStart.disabled = !!spraySession || !sprayFeedReady() || !sprayWidthReady();
     if (sprayPause) sprayPause.disabled = !running;
-    if (sprayResume) sprayResume.disabled = !paused || !sprayFeedReady()
+    if (sprayResume) sprayResume.disabled = !paused || !sprayFeedReady() || !sprayWidthReady()
       || !sameSprayIdentity(spraySession?.identity, sprayIdentity());
     if (sprayFinish) sprayFinish.disabled = !spraySession || !!spraySession.finalized;
     if (!sprayStatus) return;
