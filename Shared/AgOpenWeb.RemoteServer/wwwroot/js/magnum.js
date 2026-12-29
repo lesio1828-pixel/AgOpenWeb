@@ -306,11 +306,29 @@
 
   renderSpraySession();
 
+  // Match WinForms: an unfinished GPS spray measurement must remain visible until
+  // the operator finishes and saves it. Hiding the panel would conceal an unsaved track.
+  function canHideAgrochemDuringSpray() {
+    if (!spraySession || spraySession.finalized) return true;
+    if (sprayStatus) {
+      sprayStatus.textContent = 'Nie można zamknąć AgroChem podczas aktywnego lub wstrzymanego pomiaru GPS. Zakończ pomiar i zapisz zabieg.';
+    }
+    return false;
+  }
+
   open.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = !modules.hidden; panel.hidden = true; if (geoPanel) endMapTap(); geoPanel.hidden = true; });
   modulesClose?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; });
-  document.getElementById('module-magnum')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; agroPanel.hidden = true; if (geoPanel) geoPanel.hidden = true; panel.hidden = false; refreshMagnumPorts(); });
+  document.getElementById('module-magnum')?.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    if (!canHideAgrochemDuringSpray()) return;
+    modules.hidden = true; agroPanel.hidden = true; if (geoPanel) geoPanel.hidden = true; panel.hidden = false; refreshMagnumPorts();
+  });
   document.getElementById('module-agrochem')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; panel.hidden = true; if (geoPanel) geoPanel.hidden = true; agroPanel.hidden = false; });
-  document.getElementById('agrochem-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); agroPanel.hidden = true; });
+  document.getElementById('agrochem-close')?.addEventListener('pointerdown', e => {
+    e.stopPropagation();
+    if (!canHideAgrochemDuringSpray()) return;
+    agroPanel.hidden = true;
+  });
   document.getElementById('ag-tankmix-validate')?.addEventListener('click', async () => {
     const status = document.getElementById('ag-tankmix-result');
     const products = document.getElementById('ag-tankmix-products').value
@@ -574,6 +592,7 @@
   }
   document.getElementById('module-geoportal')?.addEventListener('pointerdown', e => {
     e.stopPropagation();
+    if (!canHideAgrochemDuringSpray()) return;
     endMapTap(); modules.hidden = true; panel.hidden = true; agroPanel.hidden = true; geoPanel.hidden = false;
   });
   document.getElementById('geoportal-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); endMapTap(); geoPanel.hidden = true; });
