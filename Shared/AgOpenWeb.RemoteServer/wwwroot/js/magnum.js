@@ -541,6 +541,7 @@
   const agAreaInput = document.getElementById('ag-area');
   let agAreaWasEdited = false;
   let agAreaMeasurementMethod = 'MANUAL_ENTRY';
+  let lastGeoportalTransferIds = null;
   agAreaInput?.addEventListener('input', () => {
     agAreaWasEdited = true;
     agAreaMeasurementMethod = 'MANUAL_ENTRY';
@@ -698,6 +699,11 @@
   geoTransfer?.addEventListener('click', async () => {
     const ids = geoSelectedIds();
     if (!ids.length) return;
+    const transferKey = [...ids].sort().join('|');
+    if (lastGeoportalTransferIds !== null && transferKey !== lastGeoportalTransferIds) {
+      agAreaWasEdited = false;
+    }
+    lastGeoportalTransferIds = transferKey;
     const result = document.getElementById('ag-result');
     const first = geoportalFound.find(x => ids.includes(x.parcelId));
     document.getElementById('ag-parcels').value = ids.join(', ');
