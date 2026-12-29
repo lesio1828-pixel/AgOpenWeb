@@ -29,5 +29,6 @@ jobs:
         run: dotnet build Platforms/AgOpenWeb.Desktop/AgOpenWeb.Desktop.csproj --configuration Release
       - name: Check web client JavaScript syntax
         run: |
-          node --check Shared/AgOpenWeb.RemoteServer/wwwroot/js/core.js
-          node --check Shared/AgOpenWeb.RemoteServer/wwwroot/js/magnum.js
+          find Shared/AgOpenWeb.RemoteServer/wwwroot/js -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do
+            node --check "$file"
+          done
