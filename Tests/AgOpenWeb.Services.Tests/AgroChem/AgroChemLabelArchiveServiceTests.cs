@@ -61,6 +61,7 @@ public sealed class AgroChemLabelArchiveServiceTests
             Assert.That(imported.PdfCount, Is.EqualTo(1));
             Assert.That(imported.TextCount, Is.Zero);
             Assert.That(imported.EmptyCount, Is.EqualTo(1));
+            Assert.That(service.SearchableCount, Is.Zero);
             var hit = service.Search("rzepak").Single();
             Assert.That(hit.FileName, Is.EqualTo("scanned-etykieta-rzepak.pdf"));
             Assert.That(hit.Snippet, Does.Contain("nie zawierał tekstu"));
