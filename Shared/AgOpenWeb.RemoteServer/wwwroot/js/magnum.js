@@ -702,6 +702,8 @@
     const transferKey = [...ids].sort().join('|');
     if (lastGeoportalTransferIds !== null && transferKey !== lastGeoportalTransferIds) {
       agAreaWasEdited = false;
+      if (agAreaInput) agAreaInput.value = '';
+      agAreaMeasurementMethod = 'MANUAL_ENTRY';
     }
     lastGeoportalTransferIds = transferKey;
     const result = document.getElementById('ag-result');
