@@ -119,5 +119,5 @@ body.magnum-popout #magnum-panel .mag-grid{grid-template-columns:repeat(auto-fit
 #agrochem-panel .ag-spray-measure.is-compact #ag-spray-finish{display:none}
 #agrochem-panel .ag-spray-measure.is-compact #ag-spray-status{font-size:1.1rem;font-weight:700;padding:14px;min-height:64px}
 
-/* Hide both preceding and following form fields while compact mode is active. */
-#agrochem-panel .agro-form:has(>.ag-spray-measure.is-compact)>:not(.ag-spray-measure){display:none!important}
+/* Hide all form fields except the measurement panel in compact mode. */
+#agrochem-panel .agro-form.is-spray-compact>:not(.ag-spray-measure){display:none!important}

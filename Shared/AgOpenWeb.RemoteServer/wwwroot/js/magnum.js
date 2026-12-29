@@ -59,8 +59,10 @@
   const sprayStatus = document.getElementById('ag-spray-status');
   const sprayCompactToggle = document.getElementById('ag-spray-compact-toggle');
   const sprayMeasurePanel = document.querySelector('#agrochem-panel .ag-spray-measure');
+  const sprayForm = sprayMeasurePanel?.closest('.agro-form');
   sprayCompactToggle?.addEventListener('click', () => {
     const compact = sprayMeasurePanel?.classList.toggle('is-compact') || false;
+    sprayForm?.classList.toggle('is-spray-compact', compact);
     sprayCompactToggle.textContent = compact ? 'Pełny widok' : 'Tryb pomiaru';
     sprayCompactToggle.setAttribute('aria-expanded', compact ? 'true' : 'false');
   });
