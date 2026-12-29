@@ -1522,6 +1522,9 @@
   });
   refreshAgroTreatments();
   let agroProductNames = [];
+  let agroCropProductNames = null;
+  let agroCropTargets = [];
+  let agroSuggestionRequest = 0;
   async function refreshAgroProducts() {
     try {
       const response = await fetch('/api/agrochem/products', { cache: 'no-store' });
@@ -1530,20 +1533,65 @@
       updateAgroProductSuggestions();
     } catch { /* product entry remains available without suggestions */ }
   }
+  function replaceDatalistOptions(listId, values) {
+    const list = document.getElementById(listId);
+    if (!list) return;
+    list.replaceChildren(...values.map(value => {
+      const option = document.createElement('option'); option.value = value; return option;
+    }));
+  }
   function updateAgroProductSuggestions() {
     const input = document.getElementById('ag-product');
-    const list = document.getElementById('ag-product-options');
-    if (!input || !list) return;
+    if (!input) return;
+    const query = input.value.trim().toLocaleLowerCase('pl');
+    const names = agroCropProductNames || agroProductNames;
+    const matches = query.length
+      ? names.filter(name => name.toLocaleLowerCase('pl').startsWith(query)).slice(0, 30)
+      : [];
+    replaceDatalistOptions('ag-product-options', matches);
+  }
+  function updateAgroTargetSuggestions() {
+    const input = document.getElementById('ag-target');
+    if (!input) return;
     const query = input.value.trim().toLocaleLowerCase('pl');
     const matches = query.length
-      ? agroProductNames.filter(name => name.toLocaleLowerCase('pl').startsWith(query)).slice(0, 30)
-      : [];
-    list.replaceChildren(...matches.map(name => {
-      const option = document.createElement('option'); option.value = name; return option;
-    }));
+      ? agroCropTargets.filter(name => name.toLocaleLowerCase('pl').includes(query)).slice(0, 30)
+      : agroCropTargets.slice(0, 30);
+    replaceDatalistOptions('ag-target-options', matches);
+  }
+  async function refreshAgroCropSuggestions() {
+    const crop = document.getElementById('ag-crop')?.value || '';
+    const requestId = ++agroSuggestionRequest;
+    if (!crop) { agroCropProductNames = null; agroCropTargets = []; return; }
+    try {
+      const response = await fetch('/api/agrochem/search-mrirw-use', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: crop }), cache: 'no-store'
+      });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const data = await response.json();
+      if (requestId !== agroSuggestionRequest) return;
+      const normalize = value => String(value || '').normalize('NFD')
+        .replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase('pl');
+      const cropKey = normalize(crop);
+      const records = (data.matches || []).filter(item => normalize(item.crop).includes(cropKey));
+      agroCropProductNames = [...new Set(records.map(item => item.productName).filter(Boolean))];
+      agroCropTargets = [...new Set(records.map(item => item.target).filter(Boolean))];
+      updateAgroProductSuggestions();
+      updateAgroTargetSuggestions();
+    } catch {
+      if (requestId !== agroSuggestionRequest) return;
+      agroCropProductNames = null;
+      agroCropTargets = [];
+      updateAgroProductSuggestions();
+      updateAgroTargetSuggestions();
+    }
   }
   document.getElementById('ag-product')?.addEventListener('focus', refreshAgroProducts);
   document.getElementById('ag-product')?.addEventListener('input', updateAgroProductSuggestions);
+  document.getElementById('ag-target')?.addEventListener('input', updateAgroTargetSuggestions);
+  document.getElementById('ag-crop')?.addEventListener('change', refreshAgroCropSuggestions);
+  refreshAgroCropSuggestions();
   document.getElementById('ag-import-labels')?.addEventListener('click', () => document.getElementById('ag-label-file')?.click());
   document.getElementById('ag-inspect-mrirw')?.addEventListener('click', () => document.getElementById('ag-mrirw-file')?.click());
   document.getElementById('ag-mrirw-file')?.addEventListener('change', async event => {
@@ -1663,7 +1711,7 @@
       : cropText.includes('zyto') && !cropText.includes('jara') ? 'żyto'
       : cropText.includes('rzepak') ? 'rzepak'
       : cropText.includes('kukurydza') ? 'kukurydza' : '';
-    if (crop) document.getElementById('ag-crop').value = crop;
+    if (crop) { document.getElementById('ag-crop').value = crop; document.getElementById('ag-crop').dispatchEvent(new Event('change', { bubbles: true })); }
     document.getElementById('ag-product').value = item.productName || '';
     document.getElementById('ag-target').value = item.target || '';
     document.getElementById('ag-product').dispatchEvent(new Event('input', { bubbles: true }));
