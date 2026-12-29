@@ -1572,7 +1572,7 @@
       const data = await response.json();
       if (requestId !== agroSuggestionRequest) return;
       const normalize = value => String(value || '').normalize('NFD')
-        .replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase('pl');
+        .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pl');
       const cropKey = normalize(crop);
       const records = (data.matches || []).filter(item => normalize(item.crop).includes(cropKey));
       agroCropProductNames = [...new Set(records.map(item => item.productName).filter(Boolean))];
