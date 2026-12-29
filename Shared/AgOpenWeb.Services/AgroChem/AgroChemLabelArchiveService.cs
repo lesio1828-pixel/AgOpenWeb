@@ -26,6 +26,8 @@ public sealed class AgroChemLabelArchiveService
     private const int MaxTextCharactersPerPdf = 2_000_000;
     private const long MaxTotalTextCharacters = 50_000_000;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+    private static readonly CompareInfo SearchComparer = CultureInfo.InvariantCulture.CompareInfo;
+    private const CompareOptions SearchOptions = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
     private readonly object _gate = new();
     private readonly string _root;
     private AgroChemLabelPdfEntry[] _entries = [];
@@ -212,11 +214,9 @@ public sealed class AgroChemLabelArchiveService
             {
                 var hasText = _textById.TryGetValue(entry.Id, out var text);
                 text ??= "";
-                var normalizedText = hasText ? Normalize(text) : "";
-                var normalizedName = Normalize(entry.FileName);
-                if (!terms.All(term => normalizedText.Contains(term, StringComparison.Ordinal)
-                    || normalizedName.Contains(term, StringComparison.Ordinal))) continue;
-                var first = text.IndexOf(terms[0], StringComparison.OrdinalIgnoreCase);
+                if (!terms.All(term => SearchComparer.IndexOf(text, term, SearchOptions) >= 0
+                    || SearchComparer.IndexOf(entry.FileName, term, SearchOptions) >= 0)) continue;
+                var first = SearchComparer.IndexOf(text, terms[0], SearchOptions);
                 var start = first < 0 ? 0 : Math.Max(0, first - 110);
                 var snippet = text.Substring(Math.Min(start, text.Length),
                     Math.Min(260, Math.Max(0, text.Length - Math.Min(start, text.Length))))
