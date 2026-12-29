@@ -16,6 +16,8 @@ public sealed class MagnumTelemetryStoreTests
         var store = new MagnumTelemetryStore();
 
         Assert.That(store.Latest, Is.Null);
+        Assert.That(store.LatestAgeMilliseconds, Is.Null);
+        Assert.That(store.IsLatestFresh(TimeSpan.FromSeconds(3)), Is.False);
         Assert.That(store.Count, Is.Zero);
         Assert.That(store.GetHistory(), Is.Empty);
     }
@@ -31,6 +33,8 @@ public sealed class MagnumTelemetryStoreTests
         store.Add(second);
 
         Assert.That(store.Latest, Is.SameAs(second));
+        Assert.That(store.LatestAgeMilliseconds, Is.GreaterThanOrEqualTo(0));
+        Assert.That(store.IsLatestFresh(TimeSpan.FromSeconds(3)), Is.True);
         Assert.That(store.Count, Is.EqualTo(2));
         Assert.That(store.GetHistory(), Is.EqualTo(new[] { first, second }));
     }
@@ -61,6 +65,8 @@ public sealed class MagnumTelemetryStoreTests
         store.Clear();
 
         Assert.That(store.Latest, Is.Null);
+        Assert.That(store.LatestAgeMilliseconds, Is.Null);
+        Assert.That(store.IsLatestFresh(TimeSpan.FromSeconds(3)), Is.False);
         Assert.That(store.Count, Is.Zero);
         Assert.That(store.GetHistory(), Is.Empty);
     }

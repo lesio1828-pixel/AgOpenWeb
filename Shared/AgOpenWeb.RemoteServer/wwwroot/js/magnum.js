@@ -1064,10 +1064,8 @@
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const data = await response.json(), t = data.latest;
       magLatestTelemetry = t;
-      const sampleTime = t?.receivedAtUtc ? Date.parse(t.receivedAtUtc) : NaN;
-      const hostTime = data.serverNowUtc ? Date.parse(data.serverNowUtc) : Date.now();
-      magTelemetryAgeAtFetchMs = Number.isFinite(sampleTime) && Number.isFinite(hostTime)
-        ? Math.max(0, hostTime - sampleTime) : Infinity;
+      magTelemetryAgeAtFetchMs = Number.isFinite(data.latestAgeMilliseconds)
+        ? Math.max(0, data.latestAgeMilliseconds) : Infinity;
       magTelemetryFetchedAt = performance.now();
       const link = document.getElementById('mag-link');
       link.textContent = data.connected ? 'Adapter USB połączony'

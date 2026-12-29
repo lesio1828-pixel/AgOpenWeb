@@ -659,7 +659,8 @@ public sealed class RemoteServerHost
         {
             var latest = magnumTelemetry?.Latest;
             var history = magnumTelemetry?.GetHistory() ?? Array.Empty<AgOpenWeb.Models.Magnum.MagnumTelemetry>();
-            var connected = latest is not null && DateTimeOffset.UtcNow - latest.ReceivedAtUtc <= TimeSpan.FromSeconds(3);
+            var connected = magnumTelemetry?.IsLatestFresh(TimeSpan.FromSeconds(3)) ?? false;
+            var latestAgeMilliseconds = magnumTelemetry?.LatestAgeMilliseconds;
             var serialConnected = magnumSerialControl?.IsConnected ?? false;
             var payload = new
             {
@@ -667,6 +668,7 @@ public sealed class RemoteServerHost
                 serialConnected,
                 connectionError = magnumSerialControl?.LastError,
                 serverNowUtc = DateTimeOffset.UtcNow,
+                latestAgeMilliseconds,
                 latest,
                 history,
                 engineHours = magnumTelemetry?.EngineHours ?? 0,

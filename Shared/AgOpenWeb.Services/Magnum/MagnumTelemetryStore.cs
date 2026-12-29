@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Globalization;
+using System.Diagnostics;
 using AgOpenWeb.Models.Magnum;
 
 namespace AgOpenWeb.Services.Magnum;
@@ -25,6 +26,7 @@ public sealed class MagnumTelemetryStore : IDisposable
     private readonly string _csvPath;
     private readonly string _engineHoursPath;
     private MagnumTelemetry? _latest;
+    private long? _latestSampleTimestamp;
     private double _engineHours;
     private DateTimeOffset? _previousEngineSampleUtc;
     private bool _previousEngineWasRunning;
@@ -53,6 +55,29 @@ public sealed class MagnumTelemetryStore : IDisposable
         get { lock (_sync) return _latest; }
     }
 
+    /// <summary>Monotonic age of the latest sample; null when no sample has been received.</summary>
+    public double? LatestAgeMilliseconds
+    {
+        get
+        {
+            lock (_sync)
+                return _latestSampleTimestamp.HasValue
+                    ? Stopwatch.GetElapsedTime(_latestSampleTimestamp.Value).TotalMilliseconds
+                    : null;
+        }
+    }
+
+    /// <summary>Whether the latest sample is fresh, independent of system clock adjustments.</summary>
+    public bool IsLatestFresh(TimeSpan maximumAge)
+    {
+        if (maximumAge < TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(maximumAge));
+
+        lock (_sync)
+            return _latestSampleTimestamp.HasValue &&
+                   Stopwatch.GetElapsedTime(_latestSampleTimestamp.Value) <= maximumAge;
+    }
+
     public double EngineHours
     {
         get { lock (_sync) return _engineHours; }
@@ -79,6 +104,7 @@ public sealed class MagnumTelemetryStore : IDisposable
         lock (_sync)
         {
             _latest = sample;
+            _latestSampleTimestamp = Stopwatch.GetTimestamp();
             _history.Enqueue(sample);
             while (_history.Count > _capacity)
                 _history.Dequeue();
@@ -126,6 +152,7 @@ public sealed class MagnumTelemetryStore : IDisposable
         {
             _history.Clear();
             _latest = null;
+            _latestSampleTimestamp = null;
             _previousEngineSampleUtc = null;
             _previousEngineWasRunning = false;
         }
