@@ -363,12 +363,10 @@
           ? '\nUwaga GPS: możliwe nakładanie przejazdów (' + data.gpsOverlap.potentialOverlapPairs +
             ' par odcinków, maks. szacowana szerokość ' +
             Number(data.gpsOverlap.maximumPotentialOverlapWidthMetres).toFixed(1) +
-            ' m). To diagnostyka śladu — nie zmienia powierzchni pokrycia.'
-          : '\nAnaliza GPS: nie wykryto długich, równoległych odcinków sugerujących nakładanie. To nie jest potwierdzenie przepływu cieczy.')
+            ' m). To diagnostyka śladu — nie zmienia powierzchni pokrycia.'\n          : '\nAnaliza GPS: nie wykryto długich, równoległych odcinków sugerujących nakładanie. To nie jest potwierdzenie przepływu cieczy.')
         : '';
       const trackLimitNote = data.gpsTrackTruncated
-        ? '\nUwaga: ślad GPS osiągnął limit 10 000 próbek; analiza nakładek obejmuje tylko zapisany fragment.'
-        : '';
+        ? '\nUwaga: ślad GPS osiągnął limit 10 000 próbek; analiza nakładek obejmuje tylko zapisany fragment.'\n        : '';
       result.textContent = 'Zabieg zapisany. Kontrola etykiety: ' + data.labelVerification + verificationNote + overlapNote + trackLimitNote;
       if (spraySession?.finalized) spraySession = null;
       renderSpraySession();
