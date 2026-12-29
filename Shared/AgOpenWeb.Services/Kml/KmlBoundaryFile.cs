@@ -26,19 +26,44 @@ public static class KmlBoundaryFile
 {
     /// <summary>Text of a KML file, or of the KML inside a KMZ (a zip — usually doc.kml).
     /// KMZ files were listed but read as raw zip bytes, so nothing parsed (#111).</summary>
+    // KML is user-supplied input. Bound both plain files and the expanded KMZ entry so
+    // a huge file or a highly-compressed archive cannot exhaust the desktop host's memory.
+    private const int MaxKmlBytes = 32 * 1024 * 1024;
+
+    private static string ReadBoundedText(Stream source)
+    {
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = source.Read(chunk, 0, chunk.Length)) > 0)
+        {
+            if (buffer.Length + read > MaxKmlBytes)
+                throw new InvalidDataException($"KML content exceeds the {MaxKmlBytes / (1024 * 1024)} MB limit");
+            buffer.Write(chunk, 0, read);
+        }
+
+        buffer.Position = 0;
+        using var reader = new StreamReader(buffer);
+        return reader.ReadToEnd();
+    }
+
     public static TextReader OpenKmlText(string filePath)
     {
         if (!filePath.EndsWith(".kmz", StringComparison.OrdinalIgnoreCase))
-            return new StreamReader(filePath);
+        {
+            using var source = File.OpenRead(filePath);
+            return new StringReader(ReadBoundedText(source));
+        }
 
-        var zip = System.IO.Compression.ZipFile.OpenRead(filePath);
+        using var zip = System.IO.Compression.ZipFile.OpenRead(filePath);
         var entry = zip.Entries.FirstOrDefault(e => string.Equals(e.Name, "doc.kml", StringComparison.OrdinalIgnoreCase))
                     ?? zip.Entries.FirstOrDefault(e => e.Name.EndsWith(".kml", StringComparison.OrdinalIgnoreCase));
-        if (entry == null) { zip.Dispose(); return new StringReader(string.Empty); }
-        // Read it all so the zip can close now.
-        using (zip)
-        using (var r = new StreamReader(entry.Open()))
-            return new StringReader(r.ReadToEnd());
+        if (entry == null) return new StringReader(string.Empty);
+        if (entry.Length > MaxKmlBytes)
+            throw new InvalidDataException($"KML content exceeds the {MaxKmlBytes / (1024 * 1024)} MB limit");
+
+        using var entryStream = entry.Open();
+        return new StringReader(ReadBoundedText(entryStream));
     }
 
     /// <summary>Every polygon of the file; throws when the file cannot be read.</summary>
