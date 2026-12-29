@@ -105,11 +105,13 @@
   }
 
   function scheduleSpraySessionPersistence() {
-    if (sprayPersistenceTimer) window.clearTimeout(sprayPersistenceTimer);
+    // Throttle rather than debounce: renderSpraySession runs on every GPS tick,
+    // so resetting a 750 ms debounce could otherwise prevent persistence forever.
+    if (sprayPersistenceTimer) return;
     sprayPersistenceTimer = window.setTimeout(() => {
       sprayPersistenceTimer = 0;
       persistSpraySessionNow();
-    }, 750);
+    }, 500);
   }
 
   function restoreSpraySession() {
