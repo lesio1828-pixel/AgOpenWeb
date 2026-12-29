@@ -78,6 +78,9 @@ public sealed class AgroChemLabelArchiveService
                     if (archive.Entries.Count > MaxEntries)
                         throw new InvalidDataException("Archiwum zawiera więcej niż 1000 pozycji.");
 
+                    if (archive.Entries.Sum(entry => entry.Length) > MaxArchiveBytes)
+                        throw new InvalidDataException("Rozpakowana zawartość całego archiwum przekracza limit 150 MB.");
+
                     foreach (var entry in archive.Entries)
                     {
                         var name = Path.GetFileName(entry.Name);
@@ -133,6 +136,10 @@ public sealed class AgroChemLabelArchiveService
                             if (string.IsNullOrWhiteSpace(extracted))
                             {
                                 emptyCount++;
+                                var emptyId = Guid.NewGuid().ToString("N");
+                                entries.Add(new(emptyId, name, pageCount, 0));
+                                File.WriteAllBytes(Path.Combine(pdfDirectory, emptyId + ".pdf"), pdfBytes);
+                                File.WriteAllText(Path.Combine(textDirectory, emptyId + ".txt"), "", new UTF8Encoding(false));
                                 continue;
                             }
                             if (totalTextCharacters + extracted.Length > MaxTotalTextCharacters)
@@ -250,13 +257,16 @@ public sealed class AgroChemLabelArchiveService
                     if (!Guid.TryParseExact(entry.Id, "N", out _)) continue;
                     var path = Path.Combine(_root, "Text", entry.Id + ".txt");
                     if (!File.Exists(path)) continue;
-                    var text = File.ReadAllText(path);
+                    var pdfPath = Path.Combine(_root, "OriginalPdf", entry.Id + ".pdf");
+                    if (!File.Exists(pdfPath)) continue;
+                    var text = File.Exists(path) ? File.ReadAllText(path) : "";
                     if (text.Length > MaxTextCharactersPerPdf) continue;
                     if (totalCharacters + text.Length > MaxTotalTextCharacters) break;
                     totalCharacters += text.Length;
-                    texts[entry.Id] = text;
+                    if (!string.IsNullOrWhiteSpace(text)) texts[entry.Id] = text;
                 }
-                _entries = entries.Where(x => texts.ContainsKey(x.Id)).Take(MaxEntries).ToArray();
+                _entries = entries.Where(x => File.Exists(Path.Combine(_root, "OriginalPdf", x.Id + ".pdf")))
+                    .Take(MaxEntries).ToArray();
                 _textById = texts;
             }
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
