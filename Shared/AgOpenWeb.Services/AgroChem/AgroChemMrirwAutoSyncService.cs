@@ -221,12 +221,15 @@ public sealed class AgroChemMrirwAutoSyncService
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         var originalFileName = fileMatch.Success ? fileMatch.Groups["file"].Value : fallbackFileName;
         var labelDate = Regex.Match(originalFileName, @"(?<date>20\d{6})");
-        DateOnly? publicationDate = pageUpdateDate;
+        DateOnly? publicationDate = null;
         if (labelDate.Success && DateOnly.TryParseExact(labelDate.Groups["date"].Value, "yyyyMMdd",
             CultureInfo.InvariantCulture, DateTimeStyles.None, out var dateFromName))
             publicationDate = dateFromName;
+        var monthYearLabel = ExtractMonthYearLabel(originalFileName);
+        if (!publicationDate.HasValue && monthYearLabel is null)
+            publicationDate = pageUpdateDate;
         var publicationLabel = publicationDate?.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)
-            ?? ExtractMonthYearLabel(originalFileName);
+            ?? monthYearLabel;
         return new(key, sourceName, sourceUrl.AbsoluteUri, originalFileName, publicationDate,
             publicationLabel, retrievedAt, bytes.LongLength, AgroChemDataSources.CalculateSha256(bytes));
     }
