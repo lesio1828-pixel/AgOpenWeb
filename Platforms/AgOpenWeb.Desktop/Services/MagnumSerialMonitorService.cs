@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Diagnostics;
 using System.IO.Ports;
 using System.Linq;
 using System.Threading;
@@ -256,11 +257,11 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
 
         // Start the watchdog at handshake completion so a silent adapter cannot
         // remain marked connected forever before its first telemetry frame.
-        var lastTelemetryUtc = DateTimeOffset.UtcNow;
+        var lastTelemetryTimestamp = Stopwatch.GetTimestamp();
         while (!cancellationToken.IsCancellationRequested)
         {
             var line = await ReadLineAsync(port, cancellationToken).ConfigureAwait(false);
-            if (DateTimeOffset.UtcNow - lastTelemetryUtc > TimeSpan.FromSeconds(10))
+            if (Stopwatch.GetElapsedTime(lastTelemetryTimestamp) > TimeSpan.FromSeconds(10))
                 throw new TimeoutException("Brak telemetrii z adaptera przez ponad 10 sekund.");
             if (line is null) continue;
 
@@ -272,7 +273,7 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
 
             if (message?.Type == MagnumMessageType.Telemetry && message.Telemetry is not null)
             {
-                lastTelemetryUtc = message.Telemetry.ReceivedAtUtc;
+                lastTelemetryTimestamp = Stopwatch.GetTimestamp();
                 _store.Add(message.Telemetry);
             }
         }
