@@ -309,9 +309,13 @@
   // Match WinForms: an unfinished GPS spray measurement must remain visible until
   // the operator finishes and saves it. Hiding the panel would conceal an unsaved track.
   function canHideAgrochemDuringSpray() {
-    if (!spraySession || spraySession.finalized) return true;
+    // Finalizing stops GPS collection, but the session is still unsaved until the
+    // treatment API confirms persistence and the save handler clears spraySession.
+    if (!spraySession) return true;
     if (sprayStatus) {
-      sprayStatus.textContent = 'Nie można zamknąć AgroChem podczas aktywnego lub wstrzymanego pomiaru GPS. Zakończ pomiar i zapisz zabieg.';
+      sprayStatus.textContent = spraySession.finalized
+        ? 'Pomiar zakończono, ale zabieg nie został jeszcze zapisany. Ponów zapis przed zamknięciem AgroChem.'
+        : 'Nie można zamknąć AgroChem podczas aktywnego lub wstrzymanego pomiaru GPS. Zakończ pomiar i zapisz zabieg.';
     }
     return false;
   }
