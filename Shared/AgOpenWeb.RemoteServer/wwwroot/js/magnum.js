@@ -1657,10 +1657,42 @@
     } catch (error) { status.textContent = 'Import MRiRW nieudany: ' + error.message; }
     event.target.value = '';
   });
+  function selectMrirwUse(item, details) {
+    const cropText = String(item.crop || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase('pl');
+    const crop = cropText.includes('pszenica') && !cropText.includes('jara') ? 'pszenica ozima'
+      : cropText.includes('zyto') && !cropText.includes('jara') ? 'żyto'
+      : cropText.includes('rzepak') ? 'rzepak'
+      : cropText.includes('kukurydza') ? 'kukurydza' : '';
+    if (crop) document.getElementById('ag-crop').value = crop;
+    document.getElementById('ag-product').value = item.productName || '';
+    document.getElementById('ag-target').value = item.target || '';
+    document.getElementById('ag-product').dispatchEvent(new Event('input', { bubbles: true }));
+    const lines = [
+      'DANE REFERENCYJNE MRiRW — NIE SĄ PEŁNĄ ETYKIETĄ',
+      'Preparat: ' + (item.productName || 'brak danych'),
+      'Numer zezwolenia: ' + (item.authorizationNumber || 'brak danych'),
+      'Uprawa: ' + (item.crop || 'brak danych'),
+      'Agrofag: ' + (item.target || 'brak danych'),
+      'Dawka z rejestru (do sprawdzenia): ' + (item.doseText || 'brak danych'),
+      'Termin: ' + (item.timingText || 'brak danych'),
+      'Substancja czynna: ' + (item.activeSubstance || 'brak danych'),
+      'Ważność zezwolenia: ' + (item.authorizationExpiry || 'brak danych'),
+      'Stosowanie do: ' + (item.useEndDate || 'brak danych'),
+      'Metoda: ' + (item.applicationMethod || 'brak danych'),
+      'Łączne stosowanie: ' + (item.tankMixText || 'brak danych'),
+      '',
+      'Dawki, BBCH, karencję i ograniczenia potwierdź w aktualnej pełnej etykiecie. Dawka nie została wpisana automatycznie.'
+    ];
+    details.textContent = lines.join('\\n');
+    details.hidden = false;
+    const result = document.getElementById('ag-result');
+    if (result) result.textContent = 'Wybrano rekord referencyjny MRiRW. Uzupełniono uprawę, preparat i agrofaga; zgodność zabiegu pozostaje NIEPOTWIERDZONA.';
+  }
   async function searchMrirwUses() {
     const status = document.getElementById('ag-mrirw-search-results');
     if (!status) return;
     const query = document.getElementById('ag-mrirw-search')?.value || '';
+    status.replaceChildren();
     status.textContent = 'Szukam w bazie MRiRW…';
     try {
       const response = await fetch('/api/agrochem/search-mrirw-use', {
@@ -1669,18 +1701,31 @@
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Błąd wyszukiwania');
-      const lines = ['Baza: ' + data.count + ' rekordów; wyników: ' + data.matches.length];
+      status.replaceChildren();
+      const summary = document.createElement('div');
+      summary.textContent = 'Baza: ' + data.count + ' rekordów; wyników: ' + data.matches.length + '. Wybierz pozycję, aby uzupełnić uprawę, preparat i agrofaga.';
+      status.append(summary);
+      const details = document.createElement('pre');
+      details.className = 'ag-mrirw-details';
+      details.hidden = true;
+      status.append(details);
       for (const item of data.matches) {
-        lines.push([item.productName, 'zezw. ' + item.authorizationNumber, item.crop, item.target,
-          item.activeSubstance ? 'substancja: ' + item.activeSubstance : '',
-          item.doseText ? 'dawka z eksportu: ' + item.doseText : '',
-          item.timingText ? 'termin: ' + item.timingText : '',
-          item.useEndDate ? 'stosowanie do: ' + item.useEndDate : '',
-          item.authorizationExpiry ? 'zezwolenie do: ' + item.authorizationExpiry : '',
-          item.tankMixText ? 'mieszanina: ' + item.tankMixText : ''].filter(Boolean).join(' · '));
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ag-mrirw-match';
+        button.textContent = [item.productName, 'zezw. ' + (item.authorizationNumber || 'brak'), item.crop, item.target,
+          item.doseText ? 'dawka: ' + item.doseText : 'brak dawki w eksporcie'].filter(Boolean).join(' · ');
+        button.addEventListener('click', () => selectMrirwUse(item, details));
+        status.append(button);
       }
-      lines.push(data.note || '');
-      status.textContent = lines.join('\n');
+      const note = document.createElement('small');
+      note.textContent = data.note || 'Dane referencyjne MRiRW nie zastępują aktualnej pełnej etykiety.';
+      status.append(note);
+      if (!data.matches.length) {
+        const empty = document.createElement('div');
+        empty.textContent = 'Brak wyników dla podanego zapytania.';
+        status.append(empty);
+      }
     } catch (error) { status.textContent = 'Wyszukiwanie MRiRW nieudane: ' + error.message; }
   }
   document.getElementById('ag-mrirw-search-button')?.addEventListener('click', searchMrirwUses);
