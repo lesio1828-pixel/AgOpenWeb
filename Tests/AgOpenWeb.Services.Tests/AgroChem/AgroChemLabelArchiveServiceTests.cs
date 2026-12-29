@@ -47,6 +47,32 @@ public sealed class AgroChemLabelArchiveServiceTests
     }
 
     [Test]
+    public void Import_PreservesScannedPdfAndAllowsFilenameSearch()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "AgroChemLabelTests", Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
+        Directory.CreateDirectory(root);
+        try
+        {
+            using var zip = CreateZip("scanned-etykieta-rzepak.pdf", CreateSimplePdf(""));
+            var service = new AgroChemLabelArchiveService(Path.Combine(root, "LabelsText"));
+
+            var imported = service.Import(zip);
+
+            Assert.That(imported.PdfCount, Is.EqualTo(1));
+            Assert.That(imported.EmptyCount, Is.EqualTo(1));
+            var hit = service.Search("rzepak").Single();
+            Assert.That(hit.FileName, Is.EqualTo("scanned-etykieta-rzepak.pdf"));
+            Assert.That(hit.Snippet, Does.Contain("nie zawierał tekstu"));
+            Assert.That(service.TryGetPdfPath(hit.Id, out var pdfPath), Is.True);
+            Assert.That(File.Exists(pdfPath), Is.True);
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Test]
     public void Import_RejectsInvalidPdfArchiveWithoutReplacingExistingIndex()
     {
         var root = Path.Combine(Path.GetTempPath(), "AgroChemLabelTests", Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
