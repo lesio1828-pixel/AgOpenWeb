@@ -144,7 +144,6 @@ public sealed class AgroChemLabelCsvImporterTests
         }
     }
 
-}
 
     [Test]
     public void Validation_IgnoresApplicationsAfterTreatmentDate()
@@ -168,3 +167,5 @@ public sealed class AgroChemLabelCsvImporterTests
         var result = AgroChemLabelValidationService.Validate(request,use);
         Assert.That(result.Issues.Any(x => x.Code == "INTERVAL"), Is.True);
     }
+
+}

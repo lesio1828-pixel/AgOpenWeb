@@ -226,8 +226,8 @@ public static class AgroChemLabelValidationService
             .ToArray();
         if (!request.ApplicationHistoryComplete)
             Add("HISTORY_INCOMPLETE", "Nie potwierdzono kompletności historii zabiegów na działce; limit i odstępy pozostają niesprawdzone.");
-        if (previous.Count + 1 > use.MaximumApplications) Add("APPLICATION_LIMIT", "Przekroczono maksymalną liczbę zabiegów.");
-        if (previous.Count > 0 && request.ApplicationDate < previous.Max().AddDays(use.MinimumIntervalDays))
+        if (previous.Length + 1 > use.MaximumApplications) Add("APPLICATION_LIMIT", "Przekroczono maksymalną liczbę zabiegów.");
+        if (previous.Length > 0 && request.ApplicationDate < previous.Max().AddDays(use.MinimumIntervalDays))
             Add("INTERVAL", "Nie zachowano minimalnego odstępu między zabiegami.");
         if (request.PlannedHarvestDate is null)
             Add("HARVEST_DATE_MISSING",
