@@ -1125,6 +1125,7 @@
   }
 
   function clearAgroTrackSelection(message = 'Wybierz zapisany zabieg ze śladem GPS.') {
+    ++agroTrackSelectionVersion;
     agroTrackSelectedRecord = null;
     agroTrackOverlap = null;
     agroTrackDistanceMetres = 0;
@@ -1205,6 +1206,7 @@
   }
 
   async function selectAgroTrackRecord(record) {
+    const version = ++agroTrackSelectionVersion;
     agroTrackSelectedRecord = record;
     agroTrackOverlap = null;
     const points = agroTrackPoints(record);
@@ -1220,7 +1222,6 @@
       return;
     }
     drawAgroTrack();
-    const version = ++agroTrackSelectionVersion;
     if (!(Number(record.effectiveSprayWidthMetres) > 0)) {
       if (agTrackDetails) agTrackDetails.textContent = 'Punkty śladu: ' + points.length +
         ' · dystans: ' + agroTrackDistanceMetres.toFixed(0) + ' m · brak prawidłowej szerokości roboczej do analizy nakładek.';
