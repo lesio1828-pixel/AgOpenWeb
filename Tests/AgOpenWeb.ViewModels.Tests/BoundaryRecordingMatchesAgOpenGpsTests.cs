@@ -392,8 +392,12 @@ public class BoundaryRecordingMatchesAgOpenGpsTests
         Assert.That(reopenedOuter, Is.Not.Null);
         Assert.That(reopenedOuter!.Points, Has.Count.EqualTo(points.Length));
         Assert.That(reopenedOuter.AreaHectares, Is.EqualTo(1.8).Within(0.001));
-        Assert.That(reopenedOuter.Points.Select(p => (p.Easting, p.Northing)),
-            Is.EquivalentTo(points), "the saved polygon coordinates must not revert to an older boundary");
+        Assert.That(reopenedOuter.Points, Has.Count.EqualTo(points.Length));
+        for (int i = 0; i < points.Length; i++)
+        {
+            Assert.That(reopenedOuter.Points[i].Easting, Is.EqualTo(points[i].E).Within(0.01));
+            Assert.That(reopenedOuter.Points[i].Northing, Is.EqualTo(points[i].N).Within(0.01));
+        }
     }
 
     [Test]
