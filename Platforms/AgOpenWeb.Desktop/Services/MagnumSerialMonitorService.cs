@@ -223,9 +223,10 @@ internal sealed class MagnumSerialMonitorService : BackgroundService, IMagnumSer
         _logger.LogInformation("Magnum Monitor adapter opened on {Port}.", portName);
         port.WriteLine("{\"type\":\"hello\",\"device\":\"agopengps\",\"protocol\":1}");
 
-        var deadline = DateTimeOffset.UtcNow + HandshakeTimeout;
+        var handshakeStartedTimestamp = Stopwatch.GetTimestamp();
         var handshakeCompleted = false;
-        while (DateTimeOffset.UtcNow < deadline && !cancellationToken.IsCancellationRequested)
+        while (Stopwatch.GetElapsedTime(handshakeStartedTimestamp) < HandshakeTimeout &&
+               !cancellationToken.IsCancellationRequested)
         {
             var line = await ReadLineAsync(port, cancellationToken).ConfigureAwait(false);
             if (line is null) continue;
