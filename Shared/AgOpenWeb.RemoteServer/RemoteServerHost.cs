@@ -1071,6 +1071,33 @@ public sealed class RemoteServerHost
                     System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore));
             }
         });
+        server.MapPost("/api/agrochem/gps-overlap", 1024 * 1024, req =>
+        {
+            try
+            {
+                var request = JsonSerializer.Deserialize<AgroChemGpsOverlapRequest>(
+                    req.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+                if (request is null) throw new ArgumentException("Brak danych śladu GPS.");
+                if (request.Points is null) throw new ArgumentException("Brak punktów śladu GPS.");
+                if (request.Points.Count > 10_000)
+                    throw new ArgumentException("Ślad GPS przekracza limit 10 000 punktów.");
+                if (request.Points.Any(point => point is null
+                    || !double.IsFinite(point.Easting) || !double.IsFinite(point.Northing)
+                    || Math.Abs(point.Easting) > 10_000_000 || Math.Abs(point.Northing) > 10_000_000))
+                    throw new ArgumentException("Ślad GPS zawiera nieprawidłowe współrzędne.");
+                var result = AgroChemGpsOverlapAnalyzer.Analyze(
+                    request.Points, request.EffectiveSprayWidthMetres);
+                return Task.FromResult(SimpleWebServer.Response.Text(
+                    JsonSerializer.Serialize(result, new JsonSerializerOptions(JsonSerializerDefaults.Web)),
+                    "application/json", noStore));
+            }
+            catch (Exception ex) when (ex is ArgumentException or JsonException)
+            {
+                var error = new { error = ex.Message };
+                return Task.FromResult(new SimpleWebServer.Response(400, "application/json",
+                    System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore));
+            }
+        });
         server.MapGet("/api/agrochem/treatments/export.csv", () =>
         {
             var records = agroChemTreatments?.GetAll() ?? Array.Empty<AgroChemTreatmentRecord>();
