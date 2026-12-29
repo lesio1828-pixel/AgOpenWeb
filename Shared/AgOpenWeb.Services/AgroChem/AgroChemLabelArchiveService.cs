@@ -80,8 +80,13 @@ public sealed class AgroChemLabelArchiveService
                     if (archive.Entries.Count > MaxEntries)
                         throw new InvalidDataException("Archiwum zawiera więcej niż 1000 pozycji.");
 
-                    if (archive.Entries.Sum(entry => entry.Length) > MaxArchiveBytes)
-                        throw new InvalidDataException("Rozpakowana zawartość całego archiwum przekracza limit 150 MB.");
+                    long declaredExpandedBytes = 0;
+                    foreach (var zipEntry in archive.Entries)
+                    {
+                        if (zipEntry.Length < 0 || zipEntry.Length > MaxArchiveBytes - declaredExpandedBytes)
+                            throw new InvalidDataException("Rozpakowana zawartość całego archiwum przekracza limit 150 MB.");
+                        declaredExpandedBytes += zipEntry.Length;
+                    }
 
                     foreach (var entry in archive.Entries)
                     {
