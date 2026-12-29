@@ -107,3 +107,14 @@ body.magnum-popout #magnum-panel .mag-grid{grid-template-columns:repeat(auto-fit
 .agro-panel{padding-bottom:max(14px,env(safe-area-inset-bottom))}
 .agro-panel input,.agro-panel select,.agro-panel button{touch-action:manipulation}
 @media(max-height:620px){.agro-panel{top:48px;max-height:calc(100dvh - 58px)}}
+
+/* Compact field-side spray measurement mode, ported from the WinForms AgroChem view. */
+#agrochem-panel .ag-spray-measure{display:contents}
+#agrochem-panel .ag-spray-measure.is-compact{display:flex;flex-direction:column;gap:12px;padding:12px}
+#agrochem-panel .ag-spray-measure.is-compact~*{display:none!important}
+#agrochem-panel .ag-spray-measure.is-compact #ag-spray-compact-toggle,
+#agrochem-panel .ag-spray-measure.is-compact #ag-spray-start,
+#agrochem-panel .ag-spray-measure.is-compact #ag-spray-pause,
+#agrochem-panel .ag-spray-measure.is-compact #ag-spray-resume{min-height:58px;font-size:1.15rem;font-weight:700}
+#agrochem-panel .ag-spray-measure.is-compact #ag-spray-finish{display:none}
+#agrochem-panel .ag-spray-measure.is-compact #ag-spray-status{font-size:1.1rem;font-weight:700;padding:14px;min-height:64px}
