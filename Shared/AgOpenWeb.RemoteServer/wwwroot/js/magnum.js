@@ -1167,7 +1167,7 @@
   const agTrackExport = document.getElementById('ag-track-export');
 
   function normalizeAgroTrackSearch(value) {
-    return String(value ?? '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase();
+    return String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
   }
 
   function agroTrackPoints(record) {
