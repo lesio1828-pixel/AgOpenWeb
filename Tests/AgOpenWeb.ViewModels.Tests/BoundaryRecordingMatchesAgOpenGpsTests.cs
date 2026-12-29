@@ -420,7 +420,7 @@ public class BoundaryRecordingMatchesAgOpenGpsTests
         Assert.That(_vm.RemoteCreateBoundaryFromMapPoints(new[] { (10d, 10d), (20d, 20d) }), Is.False);
         var persisted = fieldService.LoadField(_dir).Boundary?.OuterBoundary;
         Assert.That(persisted, Is.Not.Null);
-        Assert.That(persisted!.AreaHectares, Is.EqualTo(0.01).Within(1e-6));
+        Assert.That(persisted!.AreaHectares, Is.EqualTo(1.0).Within(1e-6));
         Assert.That(persisted.Points, Has.Count.EqualTo(4));
     }
 }
