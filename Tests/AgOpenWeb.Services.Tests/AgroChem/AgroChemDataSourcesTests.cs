@@ -42,6 +42,6 @@ public sealed class AgroChemDataSourcesTests
         Assert.That(AgroChemDataSources.OfficialPolishSources.Select(x => x.Url),
             Does.Contain("https://www.gov.pl/web/rolnictwo/rejestr-rodkow-ochrony-roslin"));
         Assert.That(AgroChemDataSources.OfficialPolishSources.Select(x => x.Url),
-            Does.Contain(AgroChemMrirwUseImporter.SourceUrl));
+            Does.Contain("https://www.gov.pl/web/rolnictwo/wyszukiwarka-srodkow-ochrony-roslin."));
     }
 }
