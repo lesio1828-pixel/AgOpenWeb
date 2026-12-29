@@ -235,7 +235,7 @@ public sealed class AgroChemMrirwAutoSyncService
     {
         var normalized = Normalize(fileName);
         var match = Regex.Match(normalized,
-            @"(?<period>(?:styczen|luty|marzec|kwiecien|maj|czerwiec|lipiec|sierpien|wrzesien|pazdziernik|listopad|grudzien|january|february|march|april|june|july|august|september|october|november|december)[_-]?20\\d{2})",
+            @"(?<period>(?:styczen|luty|marzec|kwiecien|maj|czerwiec|lipiec|sierpien|wrzesien|pazdziernik|listopad|grudzien|january|february|march|april|june|july|august|september|october|november|december)[_-]?20\d{2})",
             RegexOptions.CultureInvariant);
         return match.Success ? match.Groups["period"].Value.Replace('_', ' ') : null;
     }
