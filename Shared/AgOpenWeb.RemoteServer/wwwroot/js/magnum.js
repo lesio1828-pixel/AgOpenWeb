@@ -1543,10 +1543,16 @@
       }
       const { response, data } = outcome;
       if (!response.ok || !data.imported) throw new Error(data.error || 'Aktualizacja MRiRW nie powiodła się.');
+      const sourceLines = (data.sourceFiles || []).map(file =>
+        file.originalFileName + ' · publikacja: ' + (file.publicationDate || file.publicationLabel || 'brak daty w źródle') +
+        ' · pobrano: ' + new Date(file.retrievedAt).toLocaleString() +
+        ' · SHA-256: ' + file.sha256 +
+        (file.hasCompleteMetadata ? '' : ' · NIEPEŁNE METADANE'));
       status.textContent = 'Aktualizacja zakończona: ' + data.count + ' rekordów zastosowań · ' +
         data.registerProductCount + ' nazw środków z rejestru · PDF z tekstem: ' + data.labelTextCount +
         ' / ' + data.labelPdfCount + ' · archiwum PDF: ' + Math.round(data.labelsArchiveBytes / 1024) +
         ' KB · data: ' + data.retrievedOn + '\\n' + data.note +
+        '\\nPliki źródłowe i ich pochodzenie:\\n' + sourceLines.join('\\n') +
         (data.registerImportError ? '\\nBłąd odczytu rejestru: ' + data.registerImportError : '') +
         (data.labelIndexError ? '\\nUwagi indeksu PDF: ' + data.labelIndexError : '');
       await refreshAgroProducts();
