@@ -122,7 +122,7 @@ public static class AgroChemXlsxInspector
         if (target.Any(char.IsControl) || target.Contains(':') || target.Contains('?') || target.Contains('#'))
             return "";
 
-        var rooted = target.StartsWith('/', StringComparison.Ordinal)
+        var rooted = target.StartsWith("/", StringComparison.Ordinal)
             || target.StartsWith("xl/", StringComparison.Ordinal);
         var segments = new List<string>();
         if (!rooted) segments.Add("xl");
