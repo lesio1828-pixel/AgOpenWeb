@@ -366,4 +366,57 @@ public class BoundaryRecordingMatchesAgOpenGpsTests
         Assert.That(_failure, Does.Contain("3 points"));
         Assert.That(new FieldService().LoadField(_dir).Boundary?.OuterBoundary?.IsValid ?? false, Is.False, "nothing saved");
     }
+
+    [Test]
+    public void GeoportalMapBoundary_IsSavedAndSurvivesFieldCloseAndReopen()
+    {
+        var points = new (double E, double N)[]
+        {
+            (100, 100), (250, 100), (250, 220), (100, 220)
+        };
+
+        Assert.That(_vm.RemoteCreateBoundaryFromMapPoints(points), Is.True,
+            "the map boundary must be accepted and saved");
+
+        var fieldService = new FieldService();
+        var afterSave = fieldService.LoadField(_dir);
+        var savedOuter = afterSave.Boundary?.OuterBoundary;
+        Assert.That(savedOuter, Is.Not.Null);
+        Assert.That(savedOuter!.Points, Has.Count.EqualTo(points.Length));
+        Assert.That(savedOuter.AreaHectares, Is.EqualTo(1.8).Within(0.001));
+
+        // Closing and reopening goes through the same field service used by the app.
+        fieldService.SaveField(afterSave);
+        var reopened = fieldService.LoadField(_dir);
+        var reopenedOuter = reopened.Boundary?.OuterBoundary;
+        Assert.That(reopenedOuter, Is.Not.Null);
+        Assert.That(reopenedOuter!.Points, Has.Count.EqualTo(points.Length));
+        Assert.That(reopenedOuter.AreaHectares, Is.EqualTo(1.8).Within(0.001));
+        Assert.That(reopenedOuter.Points.Select(p => (p.Easting, p.Northing)),
+            Is.EquivalentTo(points), "the saved polygon coordinates must not revert to an older boundary");
+    }
+
+    [Test]
+    public void FailedMapBoundaryTransfer_DoesNotReplacePreviouslySavedBoundary()
+    {
+        var fieldService = new FieldService();
+        var original = new BoundaryPolygon();
+        original.Points.AddRange(new[]
+        {
+            new BoundaryPoint(0, 0, 0), new BoundaryPoint(100, 0, 0),
+            new BoundaryPoint(100, 100, 0), new BoundaryPoint(0, 100, 0)
+        });
+        GeoJsonFieldService.Save(new Field
+        {
+            Name = "F", DirectoryPath = _dir,
+            Origin = new Position { Latitude = 52, Longitude = 5 },
+            Boundary = new Boundary { OuterBoundary = original }
+        }, tracks: null);
+
+        Assert.That(_vm.RemoteCreateBoundaryFromMapPoints(new[] { (10d, 10d), (20d, 20d) }), Is.False);
+        var persisted = fieldService.LoadField(_dir).Boundary?.OuterBoundary;
+        Assert.That(persisted, Is.Not.Null);
+        Assert.That(persisted!.AreaHectares, Is.EqualTo(0.01).Within(1e-6));
+        Assert.That(persisted.Points, Has.Count.EqualTo(4));
+    }
 }
