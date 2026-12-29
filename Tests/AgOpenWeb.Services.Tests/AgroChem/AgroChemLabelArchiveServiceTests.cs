@@ -59,6 +59,7 @@ public sealed class AgroChemLabelArchiveServiceTests
             var imported = service.Import(zip);
 
             Assert.That(imported.PdfCount, Is.EqualTo(1));
+            Assert.That(imported.TextCount, Is.Zero);
             Assert.That(imported.EmptyCount, Is.EqualTo(1));
             var hit = service.Search("rzepak").Single();
             Assert.That(hit.FileName, Is.EqualTo("scanned-etykieta-rzepak.pdf"));
