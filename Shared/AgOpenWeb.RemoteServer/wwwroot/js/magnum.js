@@ -63,6 +63,7 @@
   let latestAgroTickAt = 0;
   let latestAgroScene = null;
   let spraySession = null;
+  let lastAutoSteerState = false;
 
   function sprayFeedReady() {
     const statusFresh = performance.now() - latestAgroStatusAt < 2000;
@@ -118,7 +119,9 @@
     }
     const ha = spraySession.areaSqM / 10000;
     const speed = Number.isFinite(latestAgroTick?.pose?.speed) ? latestAgroTick.pose.speed * 3.6 : null;
-    const mode = spraySession.finalized ? 'Zakończono' : running ? 'OPRYSK AKTYWNY — rejestracja ręczna' : 'WSTRZYMANO';
+    const mode = spraySession.finalized ? 'Zakończono' : running
+      ? (spraySession.startedByAutoSteer ? 'OPRYSK AKTYWNY — uruchomiono autoprowadzeniem' : 'OPRYSK AKTYWNY — rejestracja ręczna')
+      : 'WSTRZYMANO';
     const identityOk = sameSprayIdentity(spraySession.identity, sprayIdentity());
     const trackCount = spraySession.trackPoints?.length || 0;
     sprayStatus.textContent = mode + ' · unikalne pokrycie: ' + ha.toFixed(3) + ' ha'
@@ -180,30 +183,45 @@
     renderSpraySession();
   });
 
+  function startSpraySession(startedByAutoSteer = false) {
+    const area = latestAgroStatus?.workedAreaSqM;
+    const identity = sprayIdentity();
+    identity.scene = activeSceneIdentity();
+    if (!sprayFeedReady()) {
+      if (sprayStatus) sprayStatus.textContent = 'Nie można rozpocząć: brak aktualnego licznika pokrycia lub poprawnego fixa GPS.';
+      return false;
+    }
+    if (!identity.product || !identity.field || !identity.parcels) {
+      if (sprayStatus) sprayStatus.textContent = 'Włączono autoprowadzenie, ale rejestracja oprysku nie ruszyła: wybierz preparat, pole i działki Geoportalu.';
+      return false;
+    }
+    spraySession = {
+      startedAt: new Date().toISOString(), endedAt: null, areaSqM: 0,
+      lastAreaSqM: area, running: true, finalized: false, coverageReset: false,
+      pauseReason: '', identity, jobName: latestAgroStatus?.jobName || '',
+      startedByAutoSteer, trackPoints: [], trackSegmentPending: true, trackCaptureLimited: false
+    };
+    sampleSprayTrack();
+    renderSpraySession();
+    return true;
+  }
+
   window.addEventListener('agopenweb:tick', event => {
     latestAgroTick = event.detail || null;
     latestAgroTickAt = performance.now();
+    const autoSteerNow = latestAgroTick?.op?.autoSteer === true;
+    if (autoSteerNow && !lastAutoSteerState && !spraySession)
+      startSpraySession(true);
+    if (!autoSteerNow && lastAutoSteerState && spraySession?.running)
+      pauseSpray('autoprowadzenie wyłączone — rejestracja wstrzymana; zakończ zapis zabiegu');
+    lastAutoSteerState = autoSteerNow;
     if (spraySession?.running && Number(latestAgroTick?.fix) <= 0)
       pauseSpray('brak fixa GPS — rejestracja wstrzymana');
     else if (spraySession?.running) sampleSprayTrack();
     renderSpraySession();
   });
 
-  sprayStart?.addEventListener('click', () => {
-    const area = latestAgroStatus?.workedAreaSqM;
-    const identity = sprayIdentity();
-    identity.scene = activeSceneIdentity();
-    if (!sprayFeedReady()) { sprayStatus.textContent = 'Nie można rozpocząć: brak aktualnego licznika pokrycia lub poprawnego fixa GPS.'; return; }
-    if (!identity.product || !identity.field || !identity.parcels) { sprayStatus.textContent = 'Najpierw wybierz preparat, pole i działki Geoportalu.'; return; }
-    spraySession = {
-      startedAt: new Date().toISOString(), endedAt: null, areaSqM: 0,
-      lastAreaSqM: area, running: true, finalized: false, coverageReset: false,
-      pauseReason: '', identity, jobName: latestAgroStatus?.jobName || '',
-      trackPoints: [], trackSegmentPending: true, trackCaptureLimited: false
-    };
-    sampleSprayTrack();
-    renderSpraySession();
-  });
+  sprayStart?.addEventListener('click', () => startSpraySession(false));
 
   sprayPause?.addEventListener('click', () => {
     if (!spraySession?.running) return;
