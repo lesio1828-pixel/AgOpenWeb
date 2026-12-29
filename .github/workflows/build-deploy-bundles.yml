@@ -41,6 +41,8 @@ on:
         required: false
         default: ''
   push:
+    branches:
+      - feature/winforms-port-latest-upstream
     tags:
       - 'v*'
   schedule:
