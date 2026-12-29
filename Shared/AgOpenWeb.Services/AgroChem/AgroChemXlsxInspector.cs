@@ -24,8 +24,12 @@ public static class AgroChemXlsxInspector
             if (archive.Entries.Count > 256)
             { result.Errors.Add("Skoroszyt zawiera więcej niż 256 elementów ZIP."); return result; }
             long expandedBytes = 0;
+            var zipNames = new HashSet<string>(StringComparer.Ordinal);
             foreach (var zipEntry in archive.Entries)
             {
+                var zipName = zipEntry.FullName.Replace('\\', '/');
+                if (!zipNames.Add(zipName))
+                { result.Errors.Add("Skoroszyt zawiera powtórzoną nazwę elementu ZIP: " + zipName); return result; }
                 if (zipEntry.Length < 0 || zipEntry.Length > 30L * 1024 * 1024 - expandedBytes
                     || zipEntry.Length > 20L * 1024 * 1024)
                 { result.Errors.Add("Rozpakowany skoroszyt przekracza bezpieczny limit 30 MB."); return result; }
