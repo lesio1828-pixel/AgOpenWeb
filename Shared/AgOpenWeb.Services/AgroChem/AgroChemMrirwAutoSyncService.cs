@@ -225,9 +225,19 @@ public sealed class AgroChemMrirwAutoSyncService
         if (labelDate.Success && DateOnly.TryParseExact(labelDate.Groups["date"].Value, "yyyyMMdd",
             CultureInfo.InvariantCulture, DateTimeStyles.None, out var dateFromName))
             publicationDate = dateFromName;
-        var publicationLabel = string.IsNullOrWhiteSpace(linkText) ? null : linkText;
+        var publicationLabel = publicationDate?.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)
+            ?? ExtractMonthYearLabel(originalFileName);
         return new(key, sourceName, sourceUrl.AbsoluteUri, originalFileName, publicationDate,
             publicationLabel, retrievedAt, bytes.LongLength, AgroChemDataSources.CalculateSha256(bytes));
+    }
+
+    private static string? ExtractMonthYearLabel(string fileName)
+    {
+        var normalized = Normalize(fileName);
+        var match = Regex.Match(normalized,
+            @"(?<period>(?:styczen|luty|marzec|kwiecien|maj|czerwiec|lipiec|sierpien|wrzesien|pazdziernik|listopad|grudzien|january|february|march|april|june|july|august|september|october|november|december)[_-]?20\\d{2})",
+            RegexOptions.CultureInvariant);
+        return match.Success ? match.Groups["period"].Value.Replace('_', ' ') : null;
     }
 
     private static void SaveSourceMetadata(string directory, IReadOnlyList<AgroChemSourceFileMetadata> sourceFiles)
