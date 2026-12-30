@@ -77,7 +77,7 @@ jobs:
             echo "::error::No APK was produced for release"
             exit 1
           fi
-          cp "${apks[0]}" release/AgOpenWeb-Android-signed.apk
+          cp "${apks[0]}" release/AgOpen-Web-Final.apk
 
       - name: Publish signed APK to GitHub Releases
         uses: softprops/action-gh-release@v2
@@ -91,7 +91,7 @@ jobs:
             To wydanie jest aktualizowane przy kolejnych kompilacjach gałęzi feature/winforms-port-latest-upstream.
           prerelease: true
           make_latest: false
-          files: release/AgOpenWeb-Android-signed.apk
+          files: release/AgOpen-Web-Final.apk
           fail_on_unmatched_files: true
 
       - name: Upload debug test APK
