@@ -22,7 +22,7 @@ jobs:
         with:
           dotnet-version: '10.0.404'
       - name: Test services
-        run: dotnet test Tests/AgOpenWeb.Services.Tests/AgOpenWeb.Services.Tests.csproj --configuration Release --filter "FullyQualifiedName~AgroChem|FullyQualifiedName~Geoportal"
+        run: dotnet test Tests/AgOpenWeb.Services.Tests/AgOpenWeb.Services.Tests.csproj --configuration Release --filter "FullyQualifiedName~AgroChem|FullyQualifiedName~Geoportal|FullyQualifiedName~Headland|FullyQualifiedName~GeoJsonFieldServiceTests"
       - name: Test KML boundary import
         run: dotnet test Tests/AgOpenWeb.ViewModels.Tests/AgOpenWeb.ViewModels.Tests.csproj --configuration Release --filter "FullyQualifiedName~KmlImportTests"
       - name: Test remote server
