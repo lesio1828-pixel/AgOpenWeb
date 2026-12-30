@@ -95,6 +95,13 @@ internal sealed class BackendService : Service
                     {
                         Console.WriteLine($"[BackendService] host start FAILED: {ex}");
                         HostReady.TrySetException(ex);
+                        // Do not retain a failed host instance: the next StartService call
+                        // must be able to create a fresh backend and a fresh HostReady signal.
+                        lock (Gate)
+                        {
+                            if (ReferenceEquals(_host, host))
+                                _host = null;
+                        }
                     }
                 });
             }
