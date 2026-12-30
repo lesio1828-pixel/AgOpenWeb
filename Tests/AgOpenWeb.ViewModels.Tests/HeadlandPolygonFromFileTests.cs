@@ -29,6 +29,7 @@ public class HeadlandPolygonFromFileTests
     private string _root = null!;
     private string _dir = null!;
     private MainViewModelBuilder _b = null!;
+    private FieldService _fieldService = null!;
 
     private static BoundaryPolygon Square(double lo, double hi)
     {
@@ -59,7 +60,8 @@ public class HeadlandPolygonFromFileTests
         {
             Tracks = { new HeadlandPath { Name = "Headland", TrackPoints = line, MoveDistance = 20 } },
         });
-        _b = new MainViewModelBuilder { FieldService = new FieldService() };
+        _fieldService = new FieldService();
+        _b = new MainViewModelBuilder { FieldService = _fieldService };
         _b.SettingsService.Settings.Returns(new AppSettings { FieldsDirectory = _root });
     }
 
@@ -167,6 +169,43 @@ public class HeadlandPolygonFromFileTests
         await vm.OpenFieldAsync(_dir, "F");
         Assert.That(vm.CurrentHeadlandLines, Has.Count.EqualTo(2),
             "reopening the first field restores its own two rings");
+    }
+
+    [Test]
+    public async Task Editing_the_primary_ring_preserves_other_rings_in_saved_file()
+    {
+        var existing = GeoJsonFieldService.LoadHeadlandLine(_dir);
+        var secondRing = new List<Vec3>
+        {
+            new(300, 300, 0), new(340, 300, 0),
+            new(340, 340, 0), new(300, 340, 0), new(300, 300, 0),
+        };
+        existing.Tracks.Add(new HeadlandPath
+        {
+            Name = "Headland 2",
+            MoveDistance = 20,
+            TrackPoints = secondRing,
+        });
+        GeoJsonFieldService.SaveHeadlandLine(_dir, existing);
+
+        var vm = await OpenAsync();
+        var editedPrimary = new List<Vec3>
+        {
+            new(30, 30, 0), new(170, 30, 0),
+            new(170, 170, 0), new(30, 170, 0), new(30, 30, 0),
+        };
+        vm.CurrentHeadlandLine = editedPrimary;
+        Assert.That(_fieldService.FlushWrites(TimeSpan.FromSeconds(10)), Is.True,
+            "the queued headland save completes");
+
+        var saved = GeoJsonFieldService.LoadHeadlandLine(_dir);
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved.Tracks, Has.Count.EqualTo(2));
+            Assert.That(saved.Tracks[0].TrackPoints[0].Easting, Is.EqualTo(30).Within(0.01));
+            Assert.That(saved.Tracks[1].TrackPoints[0].Easting, Is.EqualTo(300).Within(0.01));
+            Assert.That(saved.Tracks[1].TrackPoints[0].Northing, Is.EqualTo(300).Within(0.01));
+        });
     }
 
     [Test]
