@@ -755,6 +755,7 @@
     lastGeoportalTransferIds = transferKey;
     const result = document.getElementById('ag-result');
     let areaGeometry = null;
+    let geometryWarning = null;
     if (ids.length === 1) {
       areaGeometry = geoportalFound.find(x => x.parcelId === ids[0])?.geometryWkt || null;
     } else {
@@ -773,7 +774,7 @@
           geoStatus.textContent = 'Zaznaczenie działek zmieniło się podczas pobierania geometrii. Nie przeniesiono nieaktualnego zestawu; wybierz działki ponownie.';
           return;
         }
-        result.textContent = 'Działki przeniesiono, ale powierzchni nie udało się pobrać: ' + error.message + '. Wpisz ją ręcznie.';
+        geometryWarning = error.message;
       }
     }
 
@@ -801,7 +802,10 @@
     } else if (agAreaWasEdited) {
       result.textContent = 'Przeniesiono ' + ids.length + ' działek. Zachowano ręcznie wpisaną powierzchnię (' + agAreaInput.value + ' ha); nie nadpisano jej danymi Geoportalu.';
     } else {
-      result.textContent = 'Przeniesiono ' + ids.length + ' działek, ale nie udało się wiarygodnie obliczyć powierzchni z geometrii. Wpisz powierzchnię ręcznie.';
+      result.textContent = 'Przeniesiono ' + ids.length + ' działek. ' +
+        (geometryWarning
+          ? 'Pobranie geometrii nie powiodło się: ' + geometryWarning + '. Wpisz powierzchnię ręcznie.'
+          : 'Nie udało się wiarygodnie obliczyć powierzchni z geometrii. Wpisz ją ręcznie.');
     }
     geoPanel.hidden = true; agroPanel.hidden = false;
     refreshAgroHistory();
