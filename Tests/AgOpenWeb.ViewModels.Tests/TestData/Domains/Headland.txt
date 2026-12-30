@@ -269,6 +269,7 @@
 == a line piece along the south edge
   vm.CurrentHeadlandLine = count 9 #6077c072
   vm.CurrentHeadlandLineForPreview = count 9 #6077c072
+  vm.HeadlandSegments = count 2 #b13c2351
   vm.HeadlandSegments[1].BoundaryIndex = 0
   vm.HeadlandSegments[1].BoundaryPoints = count 2 #45988729
   vm.HeadlandSegments[1].BoundaryStartIndex = 0
