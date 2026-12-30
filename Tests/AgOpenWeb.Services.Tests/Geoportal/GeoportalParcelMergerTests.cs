@@ -23,13 +23,17 @@ public sealed class GeoportalParcelMergerTests
     }
 
     [Test]
-    public void MergeAdjacentParcels_RejectsDisconnectedParcels()
+    public void MergeAdjacentParcels_PreservesDisconnectedParcelsAsMultiPolygon()
     {
         const string first = "POLYGON((0 0,1 0,1 1,0 1,0 0))";
         const string second = "POLYGON((3 0,4 0,4 1,3 1,3 0))";
 
-        Assert.Throws<InvalidOperationException>(() =>
-            GeoportalParcelMerger.MergeAdjacentParcels([first, second]));
+        var mergedWkt = GeoportalParcelMerger.MergeAdjacentParcels([first, second]);
+        var merged = new WKTReader().Read(mergedWkt);
+
+        Assert.That(merged, Is.TypeOf<MultiPolygon>());
+        Assert.That(merged.NumGeometries, Is.EqualTo(2));
+        Assert.That(merged.Area, Is.EqualTo(2).Within(0.000001));
     }
 
     [Test]
