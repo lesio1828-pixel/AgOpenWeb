@@ -1,4 +1,4 @@
-name: Build AgOpenWeb Android APK
+name: Build signed AgOpenWeb Android APK
 
 on:
   workflow_dispatch:
@@ -12,6 +12,11 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -27,18 +32,54 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Validate signing secrets and install keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing required GitHub Actions secret: $name"
+              exit 1
+            fi
+          done
+          mkdir -p "$RUNNER_TEMP/android-signing"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/android-signing/release.keystore"
+          test -s "$RUNNER_TEMP/android-signing/release.keystore"
+
       - name: Install Android workload
         run: dotnet workload install android
 
       - name: Restore
         run: dotnet restore Platforms/AgOpenWeb.Android/AgOpenWeb.Android.csproj
 
-      - name: Build APK
-        run: dotnet publish Platforms/AgOpenWeb.Android/AgOpenWeb.Android.csproj -c Release -f net10.0-android -o publish/android
+      - name: Build signed APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet publish Platforms/AgOpenWeb.Android/AgOpenWeb.Android.csproj \
+            -c Release -f net10.0-android -o publish/android \
+            -p:AndroidKeyStore=true \
+            -p:AndroidSigningKeyStore="$RUNNER_TEMP/android-signing/release.keystore" \
+            -p:AndroidSigningKeyAlias="$ANDROID_KEY_ALIAS" \
+            -p:AndroidSigningKeyPass="$ANDROID_KEY_PASSWORD" \
+            -p:AndroidSigningStorePass="$ANDROID_KEYSTORE_PASSWORD"
+          mapfile -t apks < <(find publish/android -type f -name '*.apk')
+          if [[ ${#apks[@]} -eq 0 ]]; then
+            echo "::error::No APK was produced"
+            exit 1
+          fi
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [[ -z "$apksigner" ]]; then
+            echo "::error::Android apksigner was not found"
+            exit 1
+          fi
+          for apk in "${apks[@]}"; do
+            "$apksigner" verify --verbose "$apk"
+          done
 
-      - name: Upload APK
+      - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: AgOpenWeb-Android-APK
+          name: AgOpenWeb-Android-APK-signed
           path: publish/android/**/*.apk
           if-no-files-found: error
