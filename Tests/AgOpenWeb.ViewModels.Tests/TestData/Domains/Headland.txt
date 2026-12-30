@@ -255,12 +255,12 @@
   vm.StatusMessage = Headland modified (1 independent ring(s))
   files: HeadlandSegments.json#1c0b142a field.geojson#6841f8bd
 == its offset to 20 m
-  vm.CurrentHeadlandLine = count 9 #6077c072
-  vm.CurrentHeadlandLineForPreview = count 9 #6077c072
+  vm.CurrentHeadlandLine = count 9 #78e94365
+  vm.CurrentHeadlandLineForPreview = count 9 #78e94365
   vm.HeadlandSegments[0].Offset = 20
   vm.HeadlandSegments[0].OffsetPoints = count 8 #3b6ac16b
   vm.HeadlandStatusText = 2.56 ha (1 lines)
-  vm.State.Field.HeadlandLine = count 9 #6077c072
+  vm.State.Field.HeadlandLine = count 9 #78e94365
   files: HeadlandSegments.json#e07e4aab field.geojson#b4e790d5
 == rename it
   vm.HeadlandSegments[0].Name = Outer ring
@@ -584,8 +584,8 @@
   vm.CurrentBoundary = same as vm.State.Field.ActiveField.Boundary
   vm.CurrentFieldAndJobLabel = <field>
   vm.CurrentFieldName = <field>
-  vm.CurrentHeadlandLine = count 9 #6077c072
-  vm.CurrentHeadlandLineForPreview = count 9 #6077c072
+  vm.CurrentHeadlandLine = count 9 #78e94365
+  vm.CurrentHeadlandLineForPreview = count 9 #78e94365
   vm.FieldBoundaryAreaSqM = 39675
   vm.HasActiveField = True
   vm.HasBoundary = True
@@ -766,7 +766,7 @@
   vm.State.Field.HasActiveField = True
   vm.State.Field.HasHeadland = True
   vm.State.Field.HeadlandDistance = 12
-  vm.State.Field.HeadlandLine = count 9 #6077c072
+  vm.State.Field.HeadlandLine = count 9 #78e94365
   vm.State.Field.Tracks = count 3 #5bba861a
   vm.State.Field.Tracks[0].Heading = 0
   vm.State.Field.Tracks[0].HeadingDegrees = 0
