@@ -118,13 +118,19 @@ public partial class MainViewModel
 
         OnPropertyChanged(nameof(HeadlandStatusText));
         OnPropertyChanged(nameof(CurrentHeadlandLineForPreview));
-        // Log headland points for debugging
-        for (int p = 0; p < headland.Count; p++)
-            _logger.LogDebug($"[Headland] Point {p}: E={headland[p].Easting:F1} N={headland[p].Northing:F1}");
+        // Build can return no primary ring when the edited offsets do not form a loop.
+        // Additional outer parts may still have produced valid rings, so never dereference
+        // the nullable primary result while reporting the build.
+        var primaryPointCount = headland?.Count ?? 0;
+        if (headland != null)
+        {
+            for (int p = 0; p < headland.Count; p++)
+                _logger.LogDebug($"[Headland] Point {p}: E={headland[p].Easting:F1} N={headland[p].Northing:F1}");
+        }
 
         StatusMessage = cutsApplied > 0
-            ? $"Headland modified ({cutsApplied} cuts, {headland.Count} points)"
-            : $"Headland = boundary ({headland.Count} points, no offset lines intersect)";
+            ? $"Headland modified ({cutsApplied} cuts, {primaryPointCount} primary points; {rings.Count} ring(s))"
+            : $"Headland built ({primaryPointCount} primary points; {rings.Count} ring(s))";
 
         SaveHeadlandSegments();
     }
