@@ -1907,12 +1907,21 @@ public partial class MainViewModel : ObservableObject
         }
 
         double fieldWidth = 500;
-        if (State.Field.CurrentBoundary?.OuterBoundary?.Points != null && State.Field.CurrentBoundary.OuterBoundary.Points.Count > 0)
+        if (State.Field.CurrentBoundary is { } currentBoundary)
         {
-            var pts = State.Field.CurrentBoundary.OuterBoundary.Points;
-            double maxE = pts.Max(p => p.Easting), minE = pts.Min(p => p.Easting);
-            double maxN = pts.Max(p => p.Northing), minN = pts.Min(p => p.Northing);
-            fieldWidth = Math.Max(maxE - minE, maxN - minN) * 1.2;
+            // Size track-based tram generation for the full MultiPolygon extent.
+            // This is only a generation range; it is not used as a clipping fence.
+            var outerParts = (currentBoundary.OuterBoundary is { IsValid: true } primary
+                    ? new[] { primary }.Concat(currentBoundary.AdditionalOuterBoundaries.Where(p => p.IsValid))
+                    : currentBoundary.AdditionalOuterBoundaries.Where(p => p.IsValid))
+                .SelectMany(p => p.Points)
+                .ToList();
+            if (outerParts.Count > 0)
+            {
+                double maxE = outerParts.Max(p => p.Easting), minE = outerParts.Min(p => p.Easting);
+                double maxN = outerParts.Max(p => p.Northing), minN = outerParts.Min(p => p.Northing);
+                fieldWidth = Math.Max(maxE - minE, maxN - minN) * 1.2;
+            }
         }
 
         _tramLineService.Clear();
