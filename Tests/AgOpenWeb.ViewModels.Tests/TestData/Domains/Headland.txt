@@ -22,6 +22,7 @@
   vm.SavedTracks[1] = same as vm.State.Field.Tracks[1]
   vm.SavedTracks[2] = same as vm.State.Field.Tracks[2]
   vm.State.Field.ActiveField = (gone)
+  vm.State.Field.ActiveField.Boundary.AdditionalOuterBoundaries = count 0 #00000011
   vm.State.Field.ActiveField.Boundary.AreaHectares = 3.967
   vm.State.Field.ActiveField.Boundary.HeadlandPolygon = null
   vm.State.Field.ActiveField.Boundary.InnerBoundaries = count 2 #3cccfa51
