@@ -3702,16 +3702,23 @@ public partial class MainViewModel : ObservableObject
         if (ActiveField != null)
             ActiveField.Boundary = boundary;
 
-        // Set HasBoundary based on whether we have a valid outer boundary
-        HasBoundary = boundary?.OuterBoundary != null && boundary.OuterBoundary.IsValid;
+        // Any valid outer part makes the field boundary available.
+        HasBoundary = boundary?.IsValid == true;
 
-        // Set fixed field bounds for coverage bitmap coordinate system
-        if (boundary?.OuterBoundary != null && boundary.OuterBoundary.IsValid && boundary.OuterBoundary.Points.Count > 0)
+        // Set fixed field bounds for coverage bitmap coordinate system using every
+        // disjoint outer part, otherwise coverage on secondary parcels is clipped.
+        var outerParts = boundary == null
+            ? Enumerable.Empty<BoundaryPolygon>()
+            : (boundary.OuterBoundary is { IsValid: true } primary
+                ? new[] { primary }.Concat(boundary.AdditionalOuterBoundaries.Where(p => p.IsValid))
+                : boundary.AdditionalOuterBoundaries.Where(p => p.IsValid));
+        var outerPoints = outerParts.SelectMany(p => p.Points).ToList();
+        if (outerPoints.Count > 0)
         {
             // Calculate bounding box with padding for stable bitmap coordinates
             double minE = double.MaxValue, maxE = double.MinValue;
             double minN = double.MaxValue, maxN = double.MinValue;
-            foreach (var point in boundary.OuterBoundary.Points)
+            foreach (var point in outerPoints)
             {
                 minE = Math.Min(minE, point.Easting);
                 maxE = Math.Max(maxE, point.Easting);
