@@ -434,7 +434,7 @@ public class GeoJsonFieldServiceTests
             AdditionalOuterBoundaries = new List<BoundaryPolygon>
             {
                 CreateSquarePolygon(300, 0, 75),
-                CreateSquarePolygon(500, 100, 50),
+                new BoundaryPolygon { IsHard = true, Points = CreateSquarePolygon(500, 100, 50).Points } ,
             }
         };
 
@@ -448,6 +448,7 @@ public class GeoJsonFieldServiceTests
         Assert.That(loaded.Boundary.AdditionalOuterBoundaries[0].Points, Has.Count.EqualTo(4));
         Assert.That(loaded.Boundary.AdditionalOuterBoundaries[0].Points[0].Easting,
             Is.EqualTo(300).Within(0.001));
+        Assert.That(loaded.Boundary.AdditionalOuterBoundaries[1].IsHard, Is.True);
         Assert.That(loaded.Boundary.AdditionalOuterBoundaries[1].Points[0].Northing,
             Is.EqualTo(100).Within(0.001));
     }
