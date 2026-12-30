@@ -35,29 +35,34 @@ public class HeadlandBuilderService(IPolygonOffsetService polygonOffsetService) 
             return HeadlandBuildResult.Fail("No valid outer boundary available");
 
         var allOuterLines = new List<List<Vec3>>();
-        List<List<Vec2>>? primaryPasses = null;
+        var allPartPasses = new List<List<List<Vec3>>>();
 
         foreach (var boundaryPoints in outerParts)
         {
-            List<Vec2>? offsetPoints;
+            List<List<Vec2>> generatedPasses;
             if (options.Passes <= 1)
             {
-                offsetPoints = polygonOffsetService.CreateInwardOffset(
+                var offset = polygonOffsetService.CreateInwardOffset(
                     boundaryPoints, options.Distance, options.JoinType);
+                generatedPasses = offset != null && offset.Count >= 3
+                    ? new List<List<Vec2>> { offset }
+                    : new List<List<Vec2>>();
             }
             else
             {
-                var passes = polygonOffsetService.CreateMultiPassOffset(
+                generatedPasses = polygonOffsetService.CreateMultiPassOffset(
                     boundaryPoints, options.Distance, options.Passes, options.JoinType);
-                if (passes.Count == 0)
-                    continue;
-                offsetPoints = passes[passes.Count - 1];
-                if (primaryPasses == null)
-                    primaryPasses = passes;
             }
 
-            if (offsetPoints != null && offsetPoints.Count >= 3)
-                allOuterLines.Add(polygonOffsetService.CalculatePointHeadings(offsetPoints));
+            var validPasses = generatedPasses
+                .Where(pass => pass != null && pass.Count >= 3)
+                .Select(pass => polygonOffsetService.CalculatePointHeadings(pass))
+                .ToList();
+            if (validPasses.Count == 0)
+                continue;
+
+            allPartPasses.Add(validPasses);
+            allOuterLines.Add(validPasses[validPasses.Count - 1]);
         }
 
         if (allOuterLines.Count == 0)
@@ -68,7 +73,8 @@ public class HeadlandBuilderService(IPolygonOffsetService polygonOffsetService) 
             Success = true,
             OuterHeadlandLine = allOuterLines[0],
             OuterHeadlandLines = allOuterLines,
-            AllPasses = primaryPasses?.Select(p => polygonOffsetService.CalculatePointHeadings(p)).ToList()
+            AllPasses = allPartPasses[0],
+            OuterHeadlandPasses = allPartPasses
         };
     }
 
