@@ -261,10 +261,10 @@
   vm.HeadlandSegments[0].OffsetPoints = count 8 #3b6ac16b
   vm.HeadlandStatusText = 2.56 ha (1 headland rings)
   vm.State.Field.HeadlandLine = count 9 #78e94365
-  files: HeadlandSegments.json#e07e4aab field.geojson#b4e790d5
+  files: HeadlandSegments.json#e07e4aab field.geojson#b4253355
 == rename it
   vm.HeadlandSegments[0].Name = Outer ring
-  files: HeadlandSegments.json#cdf5f925 field.geojson#b4e790d5
+  files: HeadlandSegments.json#cdf5f925 field.geojson#b4253355
 == a whole-boundary piece is not point-edited
 == a line piece along the south edge
   vm.HeadlandSegments = count 2 #b13c2351
@@ -282,7 +282,7 @@
   vm.HeadlandSegments[1].Type = Line
   vm.HeadlandStatusText = 2.56 ha (2 lines)
   vm.SelectedHeadlandSegment = same as vm.HeadlandSegments[1]
-  files: HeadlandSegments.json#aa1d9825 field.geojson#b4e790d5
+  files: HeadlandSegments.json#aa1d9825 field.geojson#b4253355
 == a curve piece along the east edge
   vm.HeadlandSegments = count 3 #c58ae557
   vm.HeadlandSegments[2].BoundaryEndIndex = 9
@@ -299,19 +299,19 @@
   vm.HeadlandSegments[2].Type = Curve
   vm.HeadlandStatusText = 2.56 ha (3 lines)
   vm.SelectedHeadlandSegment = same as vm.HeadlandSegments[2]
-  files: HeadlandSegments.json#ff8c081c field.geojson#b4e790d5
+  files: HeadlandSegments.json#ff8c081c field.geojson#b4253355
 == re-point the line piece
   vm.HeadlandSegments[1].BoundaryEndIndex = 2
   vm.HeadlandSegments[1].BoundaryPoints = count 2 #dfb6ff2c
   vm.HeadlandSegments[1].OffsetPoints = count 2 #85f12f18
   vm.SelectedHeadlandSegment = same as vm.HeadlandSegments[1]
-  files: HeadlandSegments.json#b03346ab field.geojson#b4e790d5
+  files: HeadlandSegments.json#b03346ab field.geojson#b4253355
 == re-point the curve piece
   vm.HeadlandSegments[2].BoundaryEndIndex = 7
   vm.HeadlandSegments[2].BoundaryPoints = count 3 #8f5a9c1c
   vm.HeadlandSegments[2].OffsetPoints = count 3 #5ba7332b
   vm.SelectedHeadlandSegment = same as vm.HeadlandSegments[2]
-  files: HeadlandSegments.json#6f0ffebd field.geojson#b4e790d5
+  files: HeadlandSegments.json#6f0ffebd field.geojson#b4253355
 == headland on and off
   vm.StatusMessage = Headland ON
 == close the field
