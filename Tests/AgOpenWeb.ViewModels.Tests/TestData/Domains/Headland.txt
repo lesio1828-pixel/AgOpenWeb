@@ -1,3 +1,4 @@
+# Headland: what each step changed in the view model and in the field's files.
   files: HeadlandSegments.json#cdf5f925 field.geojson#b4253355
 == a whole-boundary piece is not point-edited
 == a line piece along the south edge
