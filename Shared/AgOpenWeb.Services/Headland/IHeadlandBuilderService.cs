@@ -94,6 +94,11 @@ public class HeadlandBuildResult
     public List<List<List<Vec3>>>? OuterHeadlandPasses { get; set; }
 
     /// <summary>
+    /// All independent rings at every pass, grouped as boundary part -> pass -> ring.
+    /// </summary>
+    public List<List<List<List<Vec3>>>>? OuterHeadlandPassRings { get; set; }
+
+    /// <summary>
     /// Headland lines for inner boundaries (islands) - outward offset
     /// </summary>
     public List<List<Vec3>>? InnerHeadlandLines { get; set; }
