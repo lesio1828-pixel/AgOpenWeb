@@ -65,6 +65,11 @@ public interface ITramLineService
         AgOpenWeb.Models.Tram.TramSystemMode mode = AgOpenWeb.Models.Tram.TramSystemMode.Edge,
         double tramWidthOverride = 0);
 
+    /// <summary>Generate boundary tram tracks independently for all disjoint outer parts.</summary>
+    void GenerateBoundaryTramTracks(IReadOnlyList<IReadOnlyList<Vec3>> fenceLines, int passCount = 1,
+        AgOpenWeb.Models.Tram.TramSystemMode mode = AgOpenWeb.Models.Tram.TramSystemMode.Edge,
+        double tramWidthOverride = 0);
+
     /// <summary>
     /// Generate parallel tram lines from a guidance track
     /// </summary>
