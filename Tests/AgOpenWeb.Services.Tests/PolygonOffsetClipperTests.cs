@@ -221,6 +221,25 @@ public class PolygonOffsetClipperTests
         Assert.That(results.All(polygon => polygon.Count >= 3), Is.True);
     }
 
+    [Test]
+    public void DumbbellBoundary_MultiPassOffsetKeepsBothRegionsAfterNeckCollapses()
+    {
+        var boundary = new List<Vec2>
+        {
+            new(0, 0), new(40, 0), new(40, 15), new(60, 15),
+            new(60, 0), new(100, 0), new(100, 40), new(60, 40),
+            new(60, 25), new(40, 25), new(40, 40), new(0, 40)
+        };
+
+        var levels = _service.CreateMultiPassOffsetGroups(boundary, 6.0, 2);
+
+        Assert.That(levels, Has.Count.EqualTo(2));
+        Assert.That(levels[0], Has.Count.EqualTo(2));
+        Assert.That(levels[1], Has.Count.EqualTo(2),
+            "Both disconnected regions must continue inward on the next pass.");
+        Assert.That(levels.SelectMany(level => level).All(ring => ring.Count >= 3), Is.True);
+    }
+
     // Helper: point-in-L-shape test
     private static bool IsPointInLShape(double x, double y)
     {
