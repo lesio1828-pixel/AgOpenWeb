@@ -401,9 +401,9 @@
   document.getElementById('module-magnum')?.addEventListener('pointerdown', e => {
     e.stopPropagation();
     if (!canHideAgrochemDuringSpray()) return;
-    modules.hidden = true; agroPanel.hidden = true; if (geoPanel) geoPanel.hidden = true; panel.hidden = false; refreshMagnumPorts();
+    modules.hidden = true; agroPanel.hidden = true; if (geoPanel) geoPanel.hidden = true; window.setGeoportalMapVisible?.(false); panel.hidden = false; refreshMagnumPorts();
   });
-  document.getElementById('module-agrochem')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; panel.hidden = true; if (geoPanel) geoPanel.hidden = true; agroPanel.hidden = false; });
+  document.getElementById('module-agrochem')?.addEventListener('pointerdown', e => { e.stopPropagation(); modules.hidden = true; panel.hidden = true; if (geoPanel) geoPanel.hidden = true; window.setGeoportalMapVisible?.(false); agroPanel.hidden = false; });
   document.getElementById('agrochem-close')?.addEventListener('pointerdown', e => {
     e.stopPropagation();
     if (!canHideAgrochemDuringSpray()) return;
@@ -583,7 +583,7 @@
     if (!canHideAgrochemDuringSpray()) return;
     endMapTap(); modules.hidden = true; panel.hidden = true; agroPanel.hidden = true; geoPanel.hidden = false; window.setGeoportalMapVisible?.(true);
   });
-  document.getElementById('geoportal-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); endMapTap(); geoPanel.hidden = true; });
+  document.getElementById('geoportal-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); endMapTap(); geoPanel.hidden = true; window.setGeoportalMapVisible?.(false); });
   geoResults?.addEventListener('change', updateGeoActions);
   document.getElementById('geoportal-pick-map')?.addEventListener('click', e => {
     e.stopPropagation();
@@ -755,7 +755,7 @@
           ? 'Pobranie geometrii nie powiodło się: ' + geometryWarning + '. Wpisz powierzchnię ręcznie.'
           : 'Nie udało się wiarygodnie obliczyć powierzchni z geometrii. Wpisz ją ręcznie.');
     }
-    geoPanel.hidden = true; agroPanel.hidden = false;
+    geoPanel.hidden = true; window.setGeoportalMapVisible?.(false); agroPanel.hidden = false;
     refreshAgroHistory();
   });
   close.addEventListener('pointerdown', e => {
