@@ -20,6 +20,13 @@ public class Boundary
     public BoundaryPolygon? OuterBoundary { get; set; }
 
     /// <summary>
+    /// Additional disjoint outer polygons. Parts must not overlap; adjacent parcels should
+    /// be unioned before being added. OuterBoundary remains the primary polygon for legacy
+    /// callers and files.
+    /// </summary>
+    public List<BoundaryPolygon> AdditionalOuterBoundaries { get; set; } = new List<BoundaryPolygon>();
+
+    /// <summary>
     /// Inner boundary polygons (holes/exclusions like ponds)
     /// </summary>
     public List<BoundaryPolygon> InnerBoundaries { get; set; } = new List<BoundaryPolygon>();
@@ -45,6 +52,8 @@ public class Boundary
         get
         {
             double area = OuterBoundary?.AreaHectares ?? 0;
+            foreach (var outer in AdditionalOuterBoundaries)
+                area += outer.AreaHectares;
             foreach (var inner in InnerBoundaries)
             {
                 area -= inner.AreaHectares;
@@ -56,7 +65,7 @@ public class Boundary
     /// <summary>
     /// Check if this boundary is valid (has a valid outer boundary)
     /// </summary>
-    public bool IsValid => OuterBoundary?.IsValid ?? false;
+    public bool IsValid => OuterBoundary?.IsValid == true || AdditionalOuterBoundaries.Exists(p => p.IsValid);
 
     /// <summary>
     /// Check if a point is inside the boundary area (inside outer, outside inner holes)
@@ -69,11 +78,22 @@ public class Boundary
     /// <returns>True if point is inside the usable boundary area</returns>
     public bool IsPointInside(double easting, double northing)
     {
-        // First check if inside outer boundary
-        if (OuterBoundary == null || !OuterBoundary.IsPointInside(easting, northing))
+        // The usable outer area is the union of the primary and additional disjoint parts.
+        bool insideOuter = OuterBoundary?.IsPointInside(easting, northing) == true;
+        if (!insideOuter)
         {
-            return false;
+            foreach (var outer in AdditionalOuterBoundaries)
+            {
+                if (outer.IsPointInside(easting, northing))
+                {
+                    insideOuter = true;
+                    break;
+                }
+            }
         }
+
+        if (!insideOuter)
+            return false;
 
         // Check if inside any inner boundary (hole) - if so, it's outside the usable area
         foreach (var innerBoundary in InnerBoundaries)
@@ -106,19 +126,36 @@ public class Boundary
     /// <returns>Boundary result with inside percentage.</returns>
     public BoundaryResult GetSegmentBoundaryStatus(Vec2 sectionCenter, double heading, double halfWidth)
     {
-        // Check outer boundary first
-        if (OuterBoundary == null || !OuterBoundary.IsValid)
-            return BoundaryResult.FullyInside; // No boundary = always in
+        // No valid outer parts means no boundary: preserve the legacy always-inside behavior.
+        bool hasOuter = OuterBoundary?.IsValid == true;
+        foreach (var outer in AdditionalOuterBoundaries)
+            hasOuter |= outer.IsValid;
+        if (!hasOuter)
+            return BoundaryResult.FullyInside;
 
-        var outerResult = OuterBoundary.GetSegmentBoundaryStatus(sectionCenter, heading, halfWidth);
-
-        // If fully outside outer boundary, we're done
-        if (outerResult.IsFullyOutside)
-            return outerResult;
+        // Sum the covered intervals of disjoint outer parts. The Geoportal merger unions
+        // touching parcels and keeps disconnected components separate, so these parts do not
+        // overlap and their percentages can be added without double-counting.
+        double outerInsidePercent = 0;
+        bool outerCrosses = false;
+        if (OuterBoundary?.IsValid == true)
+        {
+            var result = OuterBoundary.GetSegmentBoundaryStatus(sectionCenter, heading, halfWidth);
+            outerInsidePercent += result.InsidePercent;
+            outerCrosses |= result.CrossesBoundary;
+        }
+        foreach (var outer in AdditionalOuterBoundaries)
+        {
+            if (!outer.IsValid) continue;
+            var result = outer.GetSegmentBoundaryStatus(sectionCenter, heading, halfWidth);
+            outerInsidePercent += result.InsidePercent;
+            outerCrosses |= result.CrossesBoundary;
+        }
+        outerInsidePercent = System.Math.Clamp(outerInsidePercent, 0, 1);
 
         // Check inner boundaries (holes) - subtract their inside portions. Drive-through ones
         // too: as in AgOpenGPS, the flag is for U-turns, and nothing is applied on an inner boundary.
-        double effectiveInsidePercent = outerResult.InsidePercent;
+        double effectiveInsidePercent = outerInsidePercent;
 
         foreach (var innerBoundary in InnerBoundaries)
         {
@@ -133,7 +170,7 @@ public class Boundary
         return new BoundaryResult(
             IsFullyInside: effectiveInsidePercent > 0.99,
             IsFullyOutside: effectiveInsidePercent < 0.01,
-            CrossesBoundary: outerResult.CrossesBoundary || effectiveInsidePercent != outerResult.InsidePercent,
+            CrossesBoundary: outerCrosses || effectiveInsidePercent != outerInsidePercent,
             InsidePercent: effectiveInsidePercent
         );
     }
