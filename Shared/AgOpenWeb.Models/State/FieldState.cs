@@ -163,7 +163,7 @@ public class FieldState : ObservableObject
         set => SetProperty(ref _isOutOfBounds, value);
     }
 
-    public bool HasHeadland => HeadlandLine != null && HeadlandLine.Count > 0;
+    public bool HasHeadland => HeadlandLines.Any(line => line is { Count: >= 3 });
 
     // Field origin (local plane reference)
     private double _originLatitude;
