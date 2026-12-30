@@ -140,7 +140,7 @@ public sealed class WebBackend
     public static void StartServices(IServiceProvider sp, MainViewModel vm)
     {
         bool batteryStarted = false, autoSteerStarted = false, gpsPipelineStarted = false;
-        bool controlLoopStarted = false, chartStarted = false, renderPoseStarted = false;
+        bool controlLoopStarted = false, chartStarted = false;
         try
         {
             sp.GetRequiredService<IBatteryService>().Start();
@@ -159,7 +159,6 @@ public sealed class WebBackend
             sp.GetRequiredService<IChartDataService>().Start();
             chartStarted = true;
             sp.GetRequiredService<RenderPose>().Start(); // the map's pose between fixes, as the view model's start began
-            renderPoseStarted = true;
             vm.Start(sp.GetRequiredService<IUdpCommunicationService>().StartAsync());
         }
         catch
@@ -167,7 +166,6 @@ public sealed class WebBackend
             // A service may fail after earlier services have started. Roll those back in reverse
             // order; the VM's cancellation token also ends its hello/status background loops.
             try { vm.StopBackgroundLoops(); } catch { }
-            if (renderPoseStarted) try { sp.GetRequiredService<RenderPose>().Stop(); } catch { }
             if (chartStarted) try { sp.GetRequiredService<IChartDataService>().Stop(); } catch { }
             if (controlLoopStarted) try { sp.GetService<ISteerMachineLoopService>()?.Stop(); } catch { }
             if (gpsPipelineStarted) try { sp.GetRequiredService<IGpsPipelineService>().Stop(); } catch { }
