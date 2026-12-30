@@ -245,7 +245,7 @@
   vm.HeadlandSegments[0].OffsetPoints = count 8 #dcf13269
   vm.HeadlandSegments[0].StartExtension = 50
   vm.HeadlandSegments[0].Type = Boundary
-  vm.HeadlandStatusText = 3.10 ha (1 lines)
+  vm.HeadlandStatusText = 3.10 ha (1 headland rings)
   vm.IsHeadlandOn = True
   vm.SelectedHeadlandSegment = same as vm.HeadlandSegments[0]
   vm.State.Field.HasHeadland = True
