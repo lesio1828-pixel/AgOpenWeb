@@ -1277,12 +1277,36 @@ public sealed class RemoteServerHost
 
     public async Task StopAsync()
     {
-        if (_server is null) return;
-        if (_broadcaster is not null) await _broadcaster.DisposeAsync().ConfigureAwait(false);
-        await _server.StopAsync().ConfigureAwait(false);
-        _server = null;
-        try { Stopped?.Invoke(); } catch { /* a teardown fault must not wedge the shut-down */ }
-        Stopped = null;
+        // StartAsync constructs the broadcaster before binding the TCP listener and only
+        // assigns _server after the listener and broadcast loop have started. A bind failure
+        // therefore still leaves a broadcaster to dispose even though _server is null.
+        var server = _server;
+        var broadcaster = _broadcaster;
+        try
+        {
+            if (broadcaster is not null)
+                await broadcaster.DisposeAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            try
+            {
+                if (server is not null)
+                    await server.StopAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                _server = null;
+                _broadcaster = null;
+                _ws = null;
+                _authority = null;
+                if (server is not null)
+                {
+                    try { Stopped?.Invoke(); } catch { /* a teardown fault must not wedge the shut-down */ }
+                    Stopped = null;
+                }
+            }
+        }
     }
 
     // Web imagery: cap the longest side so an iOS WKWebView can decode it. Native
