@@ -372,6 +372,18 @@ public partial class MainViewModel
                 currentIndex++;
             }
 
+            for (int i = 0; i < boundary.AdditionalOuterBoundaries.Count; i++)
+            {
+                var part = boundary.AdditionalOuterBoundaries[i];
+                if (!part.IsValid) continue;
+                if (currentIndex == SelectedBoundaryIndex)
+                {
+                    StatusMessage = "The outer boundary can't be drive-through";
+                    return;
+                }
+                currentIndex++;
+            }
+
             for (int i = 0; i < boundary.InnerBoundaries.Count; i++)
             {
                 if (boundary.InnerBoundaries[i].IsValid)
@@ -415,6 +427,22 @@ public partial class MainViewModel
                     SetCurrentBoundary(boundary);
                     RefreshBoundaryList(keepSelection: true);
                     StatusMessage = $"Outer boundary hard: {(boundary.OuterBoundary.IsHard ? "On" : "Off")}";
+                    return;
+                }
+                currentIndex++;
+            }
+
+            for (int i = 0; i < boundary.AdditionalOuterBoundaries.Count; i++)
+            {
+                var part = boundary.AdditionalOuterBoundaries[i];
+                if (!part.IsValid) continue;
+                if (currentIndex == SelectedBoundaryIndex)
+                {
+                    part.IsHard = !part.IsHard;
+                    SaveFieldBoundary(boundary, fieldPath);
+                    SetCurrentBoundary(boundary);
+                    RefreshBoundaryList(keepSelection: true);
+                    StatusMessage = $"Outer part {i + 1} hard: {(part.IsHard ? "On" : "Off")}";
                     return;
                 }
                 currentIndex++;
