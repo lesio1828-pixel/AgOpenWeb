@@ -36,6 +36,7 @@ public class HeadlandBuilderService(IPolygonOffsetService polygonOffsetService) 
 
         var allOuterLines = new List<List<Vec3>>();
         var allPartPasses = new List<List<List<Vec3>>>();
+        var allPartPassRings = new List<List<List<List<Vec3>>>>();
 
         foreach (var boundaryPoints in outerParts)
         {
@@ -45,28 +46,39 @@ public class HeadlandBuilderService(IPolygonOffsetService polygonOffsetService) 
                 // when a narrow neck collapses. Preserve every resulting headland ring.
                 var offsets = polygonOffsetService.CreateInwardOffsets(
                     boundaryPoints, options.Distance, options.JoinType);
+                var singlePassRings = new List<List<Vec3>>();
                 foreach (var offset in offsets.Where(pass => pass != null && pass.Count >= 3))
                 {
                     var line = polygonOffsetService.CalculatePointHeadings(offset);
                     if (line.Count < 3)
                         continue;
-                    allPartPasses.Add(new List<List<Vec3>> { line });
+                    singlePassRings.Add(line);
                     allOuterLines.Add(line);
+                }
+                if (singlePassRings.Count > 0)
+                {
+                    allPartPasses.Add(new List<List<Vec3>> { singlePassRings[0] });
+                    allPartPassRings.Add(new List<List<List<Vec3>>> { singlePassRings });
                 }
                 continue;
             }
 
-            var generatedPasses = polygonOffsetService.CreateMultiPassOffset(
+            var generatedPassGroups = polygonOffsetService.CreateMultiPassOffsetGroups(
                 boundaryPoints, options.Distance, options.Passes, options.JoinType);
-            var validPasses = generatedPasses
-                .Where(pass => pass != null && pass.Count >= 3)
-                .Select(pass => polygonOffsetService.CalculatePointHeadings(pass))
+            var validPassGroups = generatedPassGroups
+                .Select(level => level
+                    .Where(ring => ring != null && ring.Count >= 3)
+                    .Select(ring => polygonOffsetService.CalculatePointHeadings(ring))
+                    .Where(ring => ring.Count >= 3)
+                    .ToList())
+                .Where(level => level.Count > 0)
                 .ToList();
-            if (validPasses.Count == 0)
+            if (validPassGroups.Count == 0)
                 continue;
 
-            allPartPasses.Add(validPasses);
-            allOuterLines.Add(validPasses[validPasses.Count - 1]);
+            allPartPassRings.Add(validPassGroups);
+            allPartPasses.Add(validPassGroups.Select(level => level[0]).ToList());
+            allOuterLines.AddRange(validPassGroups[validPassGroups.Count - 1]);
         }
 
         if (allOuterLines.Count == 0)
@@ -78,7 +90,8 @@ public class HeadlandBuilderService(IPolygonOffsetService polygonOffsetService) 
             OuterHeadlandLine = allOuterLines[0],
             OuterHeadlandLines = allOuterLines,
             AllPasses = allPartPasses[0],
-            OuterHeadlandPasses = allPartPasses
+            OuterHeadlandPasses = allPartPasses,
+            OuterHeadlandPassRings = allPartPassRings
         };
     }
 
