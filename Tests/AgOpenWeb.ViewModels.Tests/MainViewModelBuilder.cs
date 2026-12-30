@@ -56,7 +56,9 @@ public class MainViewModelBuilder
     public ILogger<MainViewModel> Logger { get; set; } = NullLogger<MainViewModel>.Instance;
     public AgOpenWeb.Services.Interfaces.ITramLineService TramLineService { get; set; } = Substitute.For<AgOpenWeb.Services.Interfaces.ITramLineService>();
     public AgOpenWeb.Services.Pipeline.PipelineIntents Intents { get; } = new();
-    public AgOpenWeb.Services.Geometry.IPolygonOffsetService PolygonOffsetService { get; set; } = Substitute.For<AgOpenWeb.Services.Geometry.IPolygonOffsetService>();
+    public AgOpenWeb.Services.Geometry.IPolygonOffsetService PolygonOffsetService { get; set; } = new AgOpenWeb.Services.Geometry.PolygonOffsetService();
+    public AgOpenWeb.Services.Headland.IHeadlandBuilderService HeadlandBuilderService { get; set; } =
+        new AgOpenWeb.Services.Headland.HeadlandBuilderService(new AgOpenWeb.Services.Geometry.PolygonOffsetService());
     /// <summary>Wires the map's 30 Hz render pull (none without one, as before).</summary>
     public IAudioService AudioService { get; } = Substitute.For<IAudioService>();
     public IPositionEstimator? PositionEstimator { get; set; }
@@ -100,7 +102,7 @@ public class MainViewModelBuilder
             mapService: MapService,
             boundaryRecordingService: BoundaryRecordingService,
             boundaryBuilderService: Substitute.For<IBoundaryBuilderService>(),
-            headlandBuilderService: Substitute.For<AgOpenWeb.Services.Headland.IHeadlandBuilderService>(),
+            headlandBuilderService: HeadlandBuilderService,
             trackGuidanceService: TrackGuidanceService,
             youTurnCreationService: new YouTurnCreationService(
                 NullLogger<YouTurnCreationService>.Instance,
