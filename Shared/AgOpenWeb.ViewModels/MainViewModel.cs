@@ -3093,7 +3093,22 @@ public partial class MainViewModel : ObservableObject
         {
             SetProperty(ref _headlandPreviewLine, value);
             _mapService.SetHeadlandPreview(value);
+            _mapService.SetHeadlandPreviews(value == null
+                ? Array.Empty<IReadOnlyList<Models.Base.Vec2>>()
+                : new IReadOnlyList<Models.Base.Vec2>[] { value });
         }
+    }
+
+    private List<List<Models.Base.Vec2>> _headlandPreviewLines = new();
+    public IReadOnlyList<List<Models.Base.Vec2>> HeadlandPreviewLines => _headlandPreviewLines;
+
+    private void SetHeadlandPreviewLines(IEnumerable<List<Models.Base.Vec2>> lines)
+    {
+        _headlandPreviewLines = lines.Where(line => line.Count >= 3).ToList();
+        OnPropertyChanged(nameof(HeadlandPreviewLines));
+        _mapService.SetHeadlandPreviews(_headlandPreviewLines
+            .Select(line => (IReadOnlyList<Models.Base.Vec2>)line).ToList());
+        _mapService.SetHeadlandPreview(_headlandPreviewLines.FirstOrDefault());
     }
 
     private bool _hasHeadland;
@@ -4168,19 +4183,25 @@ public partial class MainViewModel : ObservableObject
             return;
         }
 
-        // Get boundary points as Vec2
-        var boundaryPoints = boundary.OuterBoundary.Points
-            .Select(p => new Models.Base.Vec2(p.Easting, p.Northing))
+        // Build an independent preview for every disjoint outer field part.
+        var outerParts = new[] { boundary.OuterBoundary }
+            .Concat(boundary.AdditionalOuterBoundaries ?? new List<Models.Field.BoundaryPolygon>())
+            .Where(part => part != null && part.IsValid)
             .ToList();
 
-        // Determine join type based on curve/line mode
         var joinType = IsHeadlandCurveMode
             ? Services.Geometry.OffsetJoinType.Round
             : Services.Geometry.OffsetJoinType.Miter;
 
-        // Create preview
-        var preview = _headlandBuilderService.PreviewHeadland(boundaryPoints, HeadlandDistance, joinType);
-        HeadlandPreviewLine = preview;
+        var previews = outerParts
+            .Select(part => _headlandBuilderService.PreviewHeadland(
+                part.Points.Select(p => new Models.Base.Vec2(p.Easting, p.Northing)).ToList(),
+                HeadlandDistance, joinType))
+            .Where(line => line != null && line.Count >= 3)
+            .Select(line => line!)
+            .ToList();
+
+        SetHeadlandPreviewLines(previews);
     }
 
 
