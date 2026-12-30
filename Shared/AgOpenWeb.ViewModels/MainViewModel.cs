@@ -3095,7 +3095,7 @@ public partial class MainViewModel : ObservableObject
             if (value is { Count: >= 3 })
                 State.Field.SetHeadlandLines(new[] { value }.Concat(existingRings.Skip(1)));
             else
-                State.Field.SetHeadlandLines(null);
+                State.Field.SetHeadlandLines(existingRings.Skip(1));
 
             OnPropertyChanged();
             OnPropertyChanged(nameof(CurrentHeadlandLines));
