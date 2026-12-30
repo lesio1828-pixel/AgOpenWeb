@@ -252,7 +252,7 @@
   vm.State.Field.HeadlandLine = count 9 #2c044e0d
   vm.State.Field.HeadlandLines = count 1 #0af7e860
   vm.State.FieldTools.IsHeadlandOn = True
-  vm.StatusMessage = Headland modified (1 cuts, 9 points)
+  vm.StatusMessage = Headland modified (1 independent ring(s))
   files: HeadlandSegments.json#1c0b142a field.geojson#be56de1d
 == its offset to 20 m
   vm.CurrentHeadlandLine = count 9 #6077c072
