@@ -583,6 +583,38 @@
     return depth === 1 && components.length ? components : [];
   }
 
+  // Split POLYGON / MULTIPOLYGON WKT into polygon components for area calculation.
+  // Interior rings remain attached to their polygon so their areas can be subtracted.
+  function splitGeoportalPolygonComponents(wkt) {
+    if (typeof wkt !== 'string') return [];
+    const value = wkt.trim();
+    const open = value.indexOf('(');
+    if (open < 0) return [];
+    const kind = value.slice(0, open).trim().toUpperCase();
+    if (kind === 'POLYGON')
+      return [{ wkt: 'POLYGON ' + value.slice(open) }];
+    if (kind !== 'MULTIPOLYGON') return [];
+
+    const body = value.slice(open + 1, value.lastIndexOf(')'));
+    const components = [];
+    let depth = 1, start = -1;
+    for (let i = 0; i < body.length; i++) {
+      const ch = body[i];
+      if (ch === '(') {
+        if (depth === 1) start = i;
+        depth++;
+      } else if (ch === ')') {
+        depth--;
+        if (depth === 1 && start >= 0) {
+          components.push({ wkt: 'POLYGON ' + body.slice(start, i + 1) });
+          start = -1;
+        }
+        if (depth < 1) return [];
+      }
+    }
+    return depth === 1 && components.length ? components : [];
+  }
+
   // Geodesic area on a spherical Earth; WKT coordinates are longitude/latitude in EPSG:4326.
   // For each polygon, subtract interior rings (holes) from the exterior ring.
   function geoportalRingAreaHa(coordinates) {
