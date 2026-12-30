@@ -45,6 +45,8 @@ function satZoom() {
 // answers 404 for those and the tile is drawn from its nearest ancestor instead. A failed
 // fetch (502, no network) is asked again after SAT_RETRY_MS.
 const SAT_FILL_LEVELS = 6, SAT_RETRY_MS = 15000;
+let geoportalMapVisible = false;
+window.setGeoportalMapVisible = visible => { geoportalMapVisible = !!visible; };
 const satTiles = new Map(); // "z/x/y" → { img, url, skImg, none, retryAt }
 function loadSatTile(t, x, y, z) {
   const retry = () => { t.retryAt = performance.now() + SAT_RETRY_MS; };
@@ -90,7 +92,7 @@ function drawSatTileSk(canvas, img, tx, ty, z) {
   drawImageWorldSk(canvas, img, eW, nS, eE, nN, CK.FilterMode.Linear);
 }
 function drawSatelliteSk(canvas) {
-  if (!satEnabled || (!originLat && !originLon)) return;
+  if (!(satEnabled || geoportalMapVisible) || (!originLat && !originLon)) return;
   const z = satZoom();
   let halfW = (vw / 2) / pxPerM, halfH = (vh / 2) / pxPerM;
   halfW = Math.max(halfW, 50); halfH = Math.max(halfH, 50);
