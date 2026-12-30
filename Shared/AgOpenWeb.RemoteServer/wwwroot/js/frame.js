@@ -21,9 +21,13 @@ function renderSkia(canvas, rp) {
     for (let bi = 0; bi < scene.boundaries.length; bi++)
       strokeFixedPtsSk(canvas, scene.boundaries[bi], true, outOfBounds ? SKP.boundaryOut
         : (scene.boundaryInner && scene.boundaryInner[bi]) ? SKP.boundaryInner : SKP.boundary);
-    // Headland line shows only when the headland is ON (the bottom-nav headland button).
-    if (scene.headland && tick && tick.tools && tick.tools.headlandOn)
-      strokeFixedPtsSk(canvas, scene.headland, true, SKP.headland);
+    // Draw every independent headland ring. Older hosts send only `headland`.
+    if (tick && tick.tools && tick.tools.headlandOn) {
+      const rings = Array.isArray(scene.headlands) && scene.headlands.length
+        ? scene.headlands : (scene.headland ? [scene.headland] : []);
+      for (const ring of rings)
+        if (ring && ring.length >= 3) strokeFixedPtsSk(canvas, ring, true, SKP.headland);
+    }
     drawExtraGuidelinesSk(canvas); // faint adjacent passes (under the bold lines)
     for (const l of scene.recordedPaths || []) strokeFixedPtsSk(canvas, l, false, SKP.recPath);   // #110
     for (const l of scene.contourStrips || []) strokeFixedPtsSk(canvas, l, false, SKP.contourStrip);
