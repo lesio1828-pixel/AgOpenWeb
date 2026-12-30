@@ -1947,12 +1947,12 @@ public partial class MainViewModel : ObservableObject
                 {
                     int passes = sys.PassCount > 0 ? sys.PassCount : 1;
                     int bndStartIdx = _tramLineService.ParallelTramLines.Count;
-                    var boundaryForTram = State.Field.CurrentBoundary;
-                    if (boundaryForTram != null)
+                    var tramBoundary = State.Field.CurrentBoundary;
+                    if (tramBoundary != null)
                     {
-                        var boundaryParts = (boundaryForTram.OuterBoundary is { IsValid: true } primary
-                                ? new[] { primary }.Concat(boundaryForTram.AdditionalOuterBoundaries.Where(p => p.IsValid))
-                                : boundaryForTram.AdditionalOuterBoundaries.Where(p => p.IsValid))
+                        var boundaryParts = (tramBoundary.OuterBoundary is { IsValid: true } primary
+                                ? new[] { primary }.Concat(tramBoundary.AdditionalOuterBoundaries.Where(p => p.IsValid))
+                                : tramBoundary.AdditionalOuterBoundaries.Where(p => p.IsValid))
                             .Where(p => p.Points.Count >= 3)
                             .Select(p => (IReadOnlyList<Models.Base.Vec3>)p.Points
                                 .Select(point => new Models.Base.Vec3(point.Easting, point.Northing, point.Heading))
@@ -4209,7 +4209,7 @@ public partial class MainViewModel : ObservableObject
 
         // Build an independent preview for every disjoint outer field part.
         var outerParts = new[] { boundary.OuterBoundary }
-            .Concat(boundary.AdditionalOuterBoundaries ?? new List<Models.Field.BoundaryPolygon>())
+            .Concat(boundary.AdditionalOuterBoundaries ?? new List<Models.BoundaryPolygon>())
             .Where(part => part != null && part.IsValid)
             .ToList();
 
