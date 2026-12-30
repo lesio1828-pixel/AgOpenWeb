@@ -126,6 +126,50 @@ public class HeadlandPolygonFromFileTests
     }
 
     [Test]
+    public async Task Switching_fields_does_not_leak_headland_rings_between_fields()
+    {
+        var existing = GeoJsonFieldService.LoadHeadlandLine(_dir);
+        existing.Tracks.Add(new HeadlandPath
+        {
+            Name = "Headland 2",
+            MoveDistance = 20,
+            TrackPoints = new List<Vec3>
+            {
+                new(300, 300, 0), new(340, 300, 0),
+                new(340, 340, 0), new(300, 340, 0), new(300, 300, 0),
+            },
+        });
+        GeoJsonFieldService.SaveHeadlandLine(_dir, existing);
+
+        var secondDir = Path.Combine(_root, "G");
+        Directory.CreateDirectory(secondDir);
+        GeoJsonFieldService.Save(new Field
+        {
+            Name = "G",
+            DirectoryPath = secondDir,
+            Origin = new Position { Latitude = 52, Longitude = 5 },
+            Boundary = new Boundary { OuterBoundary = Square(0, 100) },
+        }, tracks: null);
+
+        var vm = await OpenAsync();
+        Assert.That(vm.CurrentHeadlandLines, Has.Count.EqualTo(2));
+
+        await vm.OpenFieldAsync(secondDir, "G");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.CurrentHeadlandLines, Is.Empty);
+            Assert.That(vm.State.Field.HeadlandLines, Is.Empty);
+            Assert.That(vm.State.Field.HeadlandLine, Is.Null);
+            Assert.That(vm.HasHeadland, Is.False);
+        });
+
+        await vm.OpenFieldAsync(_dir, "F");
+        Assert.That(vm.CurrentHeadlandLines, Has.Count.EqualTo(2),
+            "reopening the first field restores its own two rings");
+    }
+
+    [Test]
     public async Task Clearing_the_primary_legacy_ring_keeps_other_independent_rings()
     {
         var vm = await OpenAsync();
