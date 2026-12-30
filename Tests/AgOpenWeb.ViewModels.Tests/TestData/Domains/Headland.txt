@@ -228,8 +228,8 @@
   vm.StatusStripRotatingLine = Field: <field>
 == whole boundary at 12 m
   vm.CanUndoHeadland = True
-  vm.CurrentHeadlandLine = count 9 #06cef1e8
-  vm.CurrentHeadlandLineForPreview = count 9 #06cef1e8
+  vm.CurrentHeadlandLine = count 9 #2c044e0d
+  vm.CurrentHeadlandLineForPreview = count 9 #2c044e0d
   vm.HasHeadland = True
   vm.HeadlandSegments = count 1 #4079f097
   vm.HeadlandSegments[0].BoundaryEndIndex = 16
@@ -248,7 +248,7 @@
   vm.IsHeadlandOn = True
   vm.SelectedHeadlandSegment = same as vm.HeadlandSegments[0]
   vm.State.Field.HasHeadland = True
-  vm.State.Field.HeadlandLine = count 9 #06cef1e8
+  vm.State.Field.HeadlandLine = count 9 #2c044e0d
   vm.State.FieldTools.IsHeadlandOn = True
   vm.StatusMessage = Headland modified (1 cuts, 9 points)
   files: HeadlandSegments.json#1c0b142a field.geojson#be56de1d
