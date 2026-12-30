@@ -1039,7 +1039,12 @@ public sealed class SceneProjector : System.IDisposable
         if (bnd?.InnerBoundaries != null)
             foreach (var inner in bnd.InnerBoundaries.ToArray()) h = h * 31 + inner.Points.Count;
         h = h * 31 + (f.HeadlandLine?.Count ?? 0);
-        foreach (var ring in f.HeadlandLines) h = h * 31 + ring.Count;
+        foreach (var ring in f.HeadlandLines)
+        {
+            h = h * 31 + ring.Count;
+            foreach (var point in ring)
+                h = h * 31 + (long)(point.Easting * 10) * 31 + (long)(point.Northing * 10);
+        }
         h = h * 31 + (_state.FieldTools.ShowRecordedPaths ? 1 : 0); // #110
         // Contour reference strip (a new list per change) + lock.
         h = h * 31 + (_state.Operation.IsContourOn && _state.Operation.ContourRef is { } cr ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(cr) : 0);
