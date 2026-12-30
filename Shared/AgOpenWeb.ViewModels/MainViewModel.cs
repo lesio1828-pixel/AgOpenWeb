@@ -3499,17 +3499,32 @@ public partial class MainViewModel : ObservableObject
 
         int index = 0;
 
-        // Add outer boundary if exists
-        if (boundary.OuterBoundary != null && boundary.OuterBoundary.IsValid)
+        // Add the primary and every disjoint additional outer part before inner boundaries.
+        if (boundary.OuterBoundary is { IsValid: true } outer)
         {
             items.Add(new BoundaryListItem
             {
                 Index = index++,
                 BoundaryType = "Outer",
-                AreaHectares = boundary.OuterBoundary.AreaHectares,
-                IsDriveThrough = boundary.OuterBoundary.IsDriveThrough,
-                IsHard = boundary.OuterBoundary.IsHard
+                AreaHectares = outer.AreaHectares,
+                IsDriveThrough = outer.IsDriveThrough,
+                IsHard = outer.IsHard
             });
+        }
+
+        int outerPartNumber = 1;
+        foreach (var part in boundary.AdditionalOuterBoundaries)
+        {
+            if (!part.IsValid) continue;
+            items.Add(new BoundaryListItem
+            {
+                Index = index++,
+                BoundaryType = $"Outer part {outerPartNumber}",
+                AreaHectares = part.AreaHectares,
+                IsDriveThrough = part.IsDriveThrough,
+                IsHard = part.IsHard
+            });
+            outerPartNumber++;
         }
 
         // Add inner boundaries
@@ -3577,6 +3592,26 @@ public partial class MainViewModel : ObservableObject
             currentIndex++;
         }
 
+        // Check additional disjoint outer parts. Their visible row indexes follow
+        // the primary outer boundary and precede inner boundaries.
+        if (!deleted)
+        {
+            for (int i = 0; i < boundary.AdditionalOuterBoundaries.Count; i++)
+            {
+                if (boundary.AdditionalOuterBoundaries[i].IsValid)
+                {
+                    if (currentIndex == SelectedBoundaryIndex)
+                    {
+                        boundary.AdditionalOuterBoundaries.RemoveAt(i);
+                        deleted = true;
+                        outerDeleted = true;
+                        break;
+                    }
+                    currentIndex++;
+                }
+            }
+        }
+
         // Check inner boundaries
         if (!deleted)
         {
@@ -3605,7 +3640,8 @@ public partial class MainViewModel : ObservableObject
             // If that was the last boundary, drop the field-background image
             // too — it's georeferenced against the boundary, so leaving
             // it on disk would float in space the next time the field opens.
-            bool hasOuter = boundary.OuterBoundary != null && boundary.OuterBoundary.IsValid;
+            bool hasOuter = boundary.OuterBoundary?.IsValid == true
+                || boundary.AdditionalOuterBoundaries.Any(b => b.IsValid);
             bool hasInner = boundary.InnerBoundaries.Any(b => b.IsValid);
             if (!hasOuter && !hasInner)
             {
