@@ -785,8 +785,7 @@
     const statusFresh = now - latestAgroStatusAt < 2000;
     const tickFresh = now - latestAgroTickAt < 1500;
     const fixOk = Number(latestAgroStatus?.fixQuality) > 0
-      && Number(latestAgroTick?.fix) > 0
-      && latestAgroStatus?.gpsOk !== false;
+      && Number(latestAgroTick?.fix) > 0;
     if (!statusFresh || !tickFresh || !fixOk) {
       geoStatus.textContent = 'Brak aktualnego, poprawnego fixa GPS. Sprawdź odbiornik i poczekaj na świeże dane.';
       return;
