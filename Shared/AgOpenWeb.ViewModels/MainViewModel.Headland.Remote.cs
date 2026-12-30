@@ -262,6 +262,9 @@ public partial class MainViewModel
     /// segment list so the cleared state survives a field reopen.</summary>
     private void ClearHeadland()
     {
+        // Remove an imported headland polygon too; otherwise a boundary rebuild or
+        // field reopen can resurrect the polygon after the operator deleted it.
+        DropHeadlandPolygon();
         State.Field.HeadlandLine = null;
         CurrentHeadlandLine = null;
         HasHeadland = false;
