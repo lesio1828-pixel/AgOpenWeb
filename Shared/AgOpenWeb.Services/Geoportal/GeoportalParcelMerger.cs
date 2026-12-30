@@ -3,7 +3,7 @@ using NetTopologySuite.IO;
 
 namespace AgOpenWeb.Services.Geoportal;
 
-/// <summary>Unions selected ULDK parcel geometries locally and rejects unsafe disconnected or holed results.</summary>
+/// <summary>Unions selected ULDK parcel geometries, preserving separate parcels as a MultiPolygon.</summary>
 public static class GeoportalParcelMerger
 {
     private const int MaximumWktCharacters = 5_000_000;
@@ -50,14 +50,19 @@ public static class GeoportalParcelMerger
 
         if (parcelCount == 0 || merged is null || merged.IsEmpty)
             throw new InvalidOperationException("Nie wybrano żadnej działki.");
-        if (merged is not NetTopologySuite.Geometries.Polygon boundary)
-            throw new InvalidOperationException(
-                "Zaznaczone działki nie tworzą jednego ciągłego obszaru. Wybierz działki stykające się granicami.");
-        if (boundary.NumInteriorRings > 0)
+        if (merged is not NetTopologySuite.Geometries.Polygon
+            && merged is not NetTopologySuite.Geometries.MultiPolygon)
+            throw new InvalidOperationException("Wynik łączenia działek nie jest prawidłową geometrią poligonową.");
+
+        var polygons = merged is NetTopologySuite.Geometries.Polygon polygon
+            ? [polygon]
+            : ((NetTopologySuite.Geometries.MultiPolygon)merged).Geometries
+                .Cast<NetTopologySuite.Geometries.Polygon>().ToArray();
+        if (polygons.Any(x => x.NumInteriorRings > 0))
             throw new InvalidOperationException(
                 "Połączenie działek utworzyłoby wewnętrzny otwór. Taki obrys wymaga ręcznej weryfikacji.");
 
-        var result = new WKTWriter().Write(boundary);
+        var result = new WKTWriter().Write(merged);
         if (result.Length > MaximumWktCharacters)
             throw new InvalidOperationException("Połączona geometria przekracza limit 5 MB.");
         return result;
