@@ -1946,12 +1946,18 @@ public partial class MainViewModel : ObservableObject
                 {
                     int passes = sys.PassCount > 0 ? sys.PassCount : 1;
                     int bndStartIdx = _tramLineService.ParallelTramLines.Count;
-                    if (State.Field.CurrentBoundary?.OuterBoundary?.Points != null &&
-                        State.Field.CurrentBoundary.OuterBoundary.Points.Count >= 3)
+                    var boundaryForTram = State.Field.CurrentBoundary;
+                    if (boundaryForTram != null)
                     {
-                        var bndPts = State.Field.CurrentBoundary.OuterBoundary.Points
-                            .Select(p => new Models.Base.Vec3(p.Easting, p.Northing, p.Heading)).ToList();
-                        _tramLineService.GenerateBoundaryTramTracks(bndPts, passes, sys.Mode, sys.TramWidth);
+                        var boundaryParts = (boundaryForTram.OuterBoundary is { IsValid: true } primary
+                                ? new[] { primary }.Concat(boundaryForTram.AdditionalOuterBoundaries.Where(p => p.IsValid))
+                                : boundaryForTram.AdditionalOuterBoundaries.Where(p => p.IsValid))
+                            .Where(p => p.Points.Count >= 3)
+                            .Select(p => (IReadOnlyList<Models.Base.Vec3>)p.Points
+                                .Select(point => new Models.Base.Vec3(point.Easting, point.Northing, point.Heading))
+                                .ToList())
+                            .ToList();
+                        _tramLineService.GenerateBoundaryTramTracks(boundaryParts, passes, sys.Mode, sys.TramWidth);
                     }
                     int bndLineCount = _tramLineService.ParallelTramLines.Count - bndStartIdx;
                     _tramSystemLineRanges[sys.Name] = (bndStartIdx, bndLineCount, true);
