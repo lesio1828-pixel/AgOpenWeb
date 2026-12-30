@@ -120,6 +120,49 @@ public class GeoJsonFieldServiceTests
     }
 
     [Test]
+    public void SaveAndLoad_WithMultipleHeadlandRings_RoundTrip()
+    {
+        var field = CreateTestField();
+        GeoJsonFieldService.Save(field, tracks: null);
+
+        var headlands = new AgOpenWeb.Models.Guidance.HeadlandLine
+        {
+            Tracks = new List<AgOpenWeb.Models.Guidance.HeadlandPath>
+            {
+                new()
+                {
+                    Name = "Headland",
+                    MoveDistance = 12,
+                    TrackPoints = new List<Vec3>
+                    {
+                        new(10, 10, 0), new(90, 10, 1.57), new(90, 90, 3.14), new(10, 10, 0)
+                    }
+                },
+                new()
+                {
+                    Name = "Headland 2",
+                    MoveDistance = 12,
+                    TrackPoints = new List<Vec3>
+                    {
+                        new(310, 10, 0), new(370, 10, 1.57), new(370, 70, 3.14), new(310, 10, 0)
+                    }
+                }
+            }
+        };
+
+        GeoJsonFieldService.SaveHeadlandLine(_tempDir, headlands);
+        var loaded = GeoJsonFieldService.LoadHeadlandLine(_tempDir);
+
+        Assert.That(loaded.Tracks, Has.Count.EqualTo(2));
+        Assert.That(loaded.Tracks[0].Name, Is.EqualTo("Headland"));
+        Assert.That(loaded.Tracks[1].Name, Is.EqualTo("Headland 2"));
+        Assert.That(loaded.Tracks[0].TrackPoints, Has.Count.EqualTo(4));
+        Assert.That(loaded.Tracks[1].TrackPoints, Has.Count.EqualTo(4));
+        Assert.That(loaded.Tracks[1].TrackPoints[0].Easting, Is.EqualTo(310).Within(0.001));
+        Assert.That(loaded.Tracks[1].TrackPoints[0].Northing, Is.EqualTo(10).Within(0.001));
+    }
+
+    [Test]
     public void SaveAndLoad_WithTracks_RoundTrip()
     {
         var field = CreateTestField();
