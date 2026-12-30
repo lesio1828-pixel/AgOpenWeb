@@ -125,7 +125,7 @@ public partial class MainViewModel
             OnPropertyChanged(nameof(CurrentHeadlandLineForPreview));
             segment.IsEffective = true;
             SaveHeadlandSegments();
-            StatusMessage = $"Headland built ({builtRings.Count} independent ring(s))";
+            StatusMessage = $"Headland modified ({builtRings.Count} independent ring(s))";
             return;
         }
 
