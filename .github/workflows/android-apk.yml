@@ -50,7 +50,9 @@ jobs:
             exit 1
           fi
           for apk in "${apks[@]}"; do
-            "$apksigner" verify --verbose "$apk"
+            echo "Verifying signed APK: $apk"
+            "$apksigner" verify --verbose --print-certs "$apk"
+            unzip -t "$apk" >/dev/null
           done
 
       - name: Upload debug test APK
