@@ -45,6 +45,11 @@ public interface ITramLineService
     void SetBoundaryFence(IReadOnlyList<Vec3>? fence);
 
     /// <summary>
+    /// Set all disjoint outer boundary parts for clipping. Each polygon is kept separate.
+    /// </summary>
+    void SetBoundaryFences(IReadOnlyList<IReadOnlyList<Vec3>> fences);
+
+    /// <summary>
     /// Generate tram lines for a specific TramSystem with full options.
     /// </summary>
     List<List<Vec2>> GenerateForSystem(
