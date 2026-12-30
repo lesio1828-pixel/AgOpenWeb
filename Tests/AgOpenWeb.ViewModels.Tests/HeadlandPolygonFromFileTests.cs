@@ -120,6 +120,28 @@ public class HeadlandPolygonFromFileTests
     }
 
     [Test]
+    public async Task Delete_all_clears_every_independent_headland_ring()
+    {
+        var vm = await OpenAsync();
+        static List<Vec3> Ring(double e, double n) => new()
+        {
+            new Vec3(e, n, 0), new Vec3(e + 10, n, 0),
+            new Vec3(e + 10, n + 10, 0), new Vec3(e, n + 10, 0),
+        };
+        vm.State.Field.SetHeadlandLines(new[] { Ring(0, 0), Ring(100, 200) });
+
+        vm.RemoteDeleteAllHeadland();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.CurrentHeadlandLines, Is.Empty);
+            Assert.That(vm.CurrentHeadlandLine, Is.Null);
+            Assert.That(vm.HasHeadland, Is.False);
+            Assert.That(vm.State.Field.HasHeadland, Is.False);
+        });
+    }
+
+    [Test]
     public async Task Delete_all_removes_a_headland_the_file_also_carried_as_a_polygon()
     {
         var vm = await OpenAsync();
