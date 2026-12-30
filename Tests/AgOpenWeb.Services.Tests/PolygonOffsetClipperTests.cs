@@ -192,6 +192,35 @@ public class PolygonOffsetClipperTests
         Assert.That(result, Is.Null);
     }
 
+    /// <summary>
+    /// A narrow connecting neck disappears under the inward offset. Both remaining
+    /// field regions must be returned, not only the largest one.
+    /// </summary>
+    [Test]
+    public void DumbbellBoundary_NarrowNeckCollapsesAndReturnsBothRegions()
+    {
+        var boundary = new List<Vec2>
+        {
+            new(0, 0), new(40, 0), new(40, 15), new(60, 15),
+            new(60, 0), new(100, 0), new(100, 40), new(60, 40),
+            new(60, 25), new(40, 25), new(40, 40), new(0, 40)
+        };
+
+        var results = _service.CreateInwardOffsets(boundary, 6.0);
+
+        Assert.That(results, Has.Count.EqualTo(2),
+            "The 10m neck should collapse after a 6m inward offset, leaving two independent regions.");
+        var centers = results.Select(polygon => (
+            X: polygon.Average(point => point.Easting),
+            Y: polygon.Average(point => point.Northing)))
+            .OrderBy(center => center.X)
+            .ToList();
+
+        Assert.That(centers[0].X, Is.LessThan(40), "The left field region must be retained.");
+        Assert.That(centers[1].X, Is.GreaterThan(60), "The right field region must be retained.");
+        Assert.That(results.All(polygon => polygon.Count >= 3), Is.True);
+    }
+
     // Helper: point-in-L-shape test
     private static bool IsPointInLShape(double x, double y)
     {
