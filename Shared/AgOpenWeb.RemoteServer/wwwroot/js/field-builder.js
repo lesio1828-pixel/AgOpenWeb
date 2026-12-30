@@ -393,6 +393,14 @@ document.getElementById('bm-drawinner').addEventListener('pointerdown', e => {
   else showToast(tr('Make the field boundary first: an obstacle goes inside it'));
 });
 document.getElementById('bm-accept').addEventListener('pointerdown', e => { e.stopPropagation(); lnCloseAll(); }); // edits are already saved
+document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
+  e.stopPropagation();
+  lnCloseAll();
+  document.getElementById('modules-panel').hidden = true;
+  document.getElementById('agrochem-panel').hidden = true;
+  document.getElementById('magnum-panel').hidden = true;
+  document.getElementById('geoportal-panel').hidden = false;
+});
 // Boundary player.
 document.getElementById('bp-back').addEventListener('pointerdown', e => { e.stopPropagation(); transport.send('boundary.refresh'); lnOpen('boundarymenu', 'ln-fieldtools', renderBoundaryMenu); });
 document.getElementById('bp-offset').addEventListener('change', e => { e.stopPropagation(); const v = readUnitInput(e.target); if (Number.isFinite(v)) transport.send('boundary.setOffset|' + v); });
