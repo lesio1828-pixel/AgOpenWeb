@@ -15,8 +15,6 @@ namespace AgOpenWeb.Services.Headland
     /// </summary>
     public class HeadlandDetectionService
     {
-        // The headland line's strip index for the proximity's inside test (every GPS cycle).
-        private readonly PolygonIndexCache _headlandIndex = new();
 
         /// <summary>
         /// Perform headland detection for tool sections and proximity.
@@ -25,7 +23,7 @@ namespace AgOpenWeb.Services.Headland
         {
             var output = new HeadlandDetectionOutput();
 
-            if (input.Boundaries.Count == 0 || input.Boundaries[0].HeadlandLine.Count == 0)
+            if (GetOuterParts(input.Boundaries).Count == 0)
             {
                 return output;
             }
@@ -47,25 +45,53 @@ namespace AgOpenWeb.Services.Headland
         /// </summary>
         public bool IsPointInsideHeadArea(Vec2 point, List<BoundaryData> boundaries)
         {
-            if (boundaries.Count == 0 || boundaries[0].HeadlandLine.Count == 0)
-            {
+            var outerParts = GetOuterParts(boundaries);
+            if (outerParts.Count == 0)
                 return false;
+
+            var point3 = new Vec3(point.Easting, point.Northing, 0);
+            bool insideAnyOuter = false;
+            foreach (var outer in outerParts)
+            {
+                if (GeometryMath.IsPointInPolygon(outer.HeadlandLine, point3))
+                {
+                    insideAnyOuter = true;
+                    break;
+                }
             }
 
-            // If inside outer boundary, then potentially in headland
-            if (GeometryMath.IsPointInPolygon(boundaries[0].HeadlandLine, new Vec3(point.Easting, point.Northing, 0)))
+            if (!insideAnyOuter)
+                return false;
+
+            foreach (var hole in GetInnerParts(boundaries))
             {
-                // Check if point is inside any holes (drive-through boundaries)
-                for (int i = 1; i < boundaries.Count; i++)
-                {
-                    if (GeometryMath.IsPointInPolygon(boundaries[i].HeadlandLine, new Vec3(point.Easting, point.Northing, 0)))
-                    {
-                        return false; // Inside a hole, not in headland
-                    }
-                }
-                return true;
+                if (hole.HeadlandLine.Count >= 3 &&
+                    GeometryMath.IsPointInPolygon(hole.HeadlandLine, point3))
+                    return false;
             }
-            return false;
+
+            return true;
+        }
+
+        private static List<BoundaryData> GetOuterParts(List<BoundaryData> boundaries)
+        {
+            var explicitlyMarked = boundaries.Where(b => b.IsOuterPart && b.HeadlandLine.Count >= 3).ToList();
+            if (explicitlyMarked.Count > 0)
+                return explicitlyMarked;
+
+            // Backward compatibility with the original first-outer/rest-holes model.
+            return boundaries.Count > 0 && boundaries[0].HeadlandLine.Count >= 3
+                ? new List<BoundaryData> { boundaries[0] }
+                : new List<BoundaryData>();
+        }
+
+        private static List<BoundaryData> GetInnerParts(List<BoundaryData> boundaries)
+        {
+            var hasExplicitOuterParts = boundaries.Any(b => b.IsOuterPart);
+            if (hasExplicitOuterParts)
+                return boundaries.Where(b => !b.IsOuterPart && b.IsDriveThru && b.HeadlandLine.Count >= 3).ToList();
+
+            return boundaries.Skip(1).Where(b => b.HeadlandLine.Count >= 3).ToList();
         }
 
         private void DetectToolCorners(HeadlandDetectionInput input, HeadlandDetectionOutput output)
@@ -147,7 +173,8 @@ namespace AgOpenWeb.Services.Headland
 
         private void CalculateHeadlandProximity(HeadlandDetectionInput input, HeadlandDetectionOutput output)
         {
-            if (!input.IsHeadlandOn || input.Boundaries.Count == 0 || input.Boundaries[0].HeadlandLine.Count < 2)
+            var outerParts = GetOuterParts(input.Boundaries);
+            if (!input.IsHeadlandOn || outerParts.Count == 0)
             {
                 output.HeadlandNearestPoint = null;
                 output.HeadlandDistance = null;
@@ -156,9 +183,25 @@ namespace AgOpenWeb.Services.Headland
             }
 
             Vec3 vehiclePos = input.VehiclePosition;
+            Vec2? nearest = null;
+            double distance = double.MaxValue;
+            foreach (var part in outerParts)
+            {
+                if (part.HeadlandLine.Count < 2)
+                    continue;
 
-            // Find nearest point on headland boundary
-            Vec2? nearest = GeometryMath.RaycastToPolygon(vehiclePos, input.Boundaries[0].HeadlandLine);
+                var candidate = GeometryMath.RaycastToPolygon(vehiclePos, part.HeadlandLine);
+                if (!candidate.HasValue)
+                    continue;
+
+                var candidateDistance = GeometryMath.Distance(vehiclePos.ToVec2(), candidate.Value);
+                if (candidateDistance < distance)
+                {
+                    distance = candidateDistance;
+                    nearest = candidate;
+                }
+            }
+
             if (!nearest.HasValue)
             {
                 output.HeadlandNearestPoint = null;
@@ -168,13 +211,11 @@ namespace AgOpenWeb.Services.Headland
             }
 
             Vec2 nearestVal = nearest.Value;
-            double distance = GeometryMath.Distance(vehiclePos.ToVec2(), nearestVal);
-
             output.HeadlandNearestPoint = nearestVal;
             output.HeadlandDistance = distance;
 
-            // Check if vehicle is inside the headland
-            bool isInside = _headlandIndex.Contains(input.Boundaries[0].HeadlandLine, vehiclePos.Easting, vehiclePos.Northing);
+            // Treat the union of all outer parts as the field area, excluding holes.
+            bool isInside = IsPointInsideHeadArea(vehiclePos.ToVec2(), input.Boundaries);
 
             // Calculate angle to nearest point
             double dx = nearestVal.Easting - vehiclePos.Easting;
