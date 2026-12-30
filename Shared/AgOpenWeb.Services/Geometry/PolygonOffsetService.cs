@@ -29,17 +29,29 @@ public class PolygonOffsetService : IPolygonOffsetService
     /// <returns>Offset polygon points, or null if offset collapses the polygon</returns>
     public List<Vec2>? CreateInwardOffset(List<Vec2> boundaryPoints, double offsetDistance, OffsetJoinType joinType = OffsetJoinType.Round)
     {
+        var offsets = CreateInwardOffsets(boundaryPoints, offsetDistance, joinType);
+        return offsets.Count == 0 ? null : offsets
+            .OrderByDescending(polygon => System.Math.Abs(Clipper.Area(ToPath64(polygon))))
+            .First();
+    }
+
+    /// <summary>
+    /// Create every independent inward-offset polygon. A narrow neck can split one field
+    /// boundary into multiple usable inner regions; none of those regions should be discarded.
+    /// </summary>
+    public IReadOnlyList<List<Vec2>> CreateInwardOffsets(List<Vec2> boundaryPoints, double offsetDistance, OffsetJoinType joinType = OffsetJoinType.Round)
+    {
         WorkCounters.PolygonOffsetPoints += boundaryPoints?.Count ?? 0;
         if (boundaryPoints == null || boundaryPoints.Count < 3)
-            return null;
+            return System.Array.Empty<List<Vec2>>();
 
         if (offsetDistance <= 0)
-            return new List<Vec2>(boundaryPoints);
+            return new[] { new List<Vec2>(boundaryPoints) };
 
-        // Always use Clipper2 for polygon offset - handles concave shapes correctly
-        // Use Round join for curved boundaries, Miter for straight-edge
+        // Always use Clipper2 for polygon offset - handles concave shapes correctly.
+        // Use Round join for curved boundaries, Miter for straight-edge boundaries.
         var clipperJoin = IsStraightEdgeBoundary(boundaryPoints) ? JoinType.Miter : JoinType.Round;
-        return CreateClipperInwardOffset(boundaryPoints, offsetDistance, clipperJoin);
+        return CreateClipperInwardOffsets(boundaryPoints, offsetDistance, clipperJoin);
     }
 
     /// <summary>
@@ -121,72 +133,56 @@ public class PolygonOffsetService : IPolygonOffsetService
     /// Create inward offset using Clipper library directly.
     /// Best for straight-edge boundaries where we want clean, sharp corners.
     /// </summary>
-    private List<Vec2>? CreateClipperInwardOffset(List<Vec2> boundaryPoints, double offsetDistance, JoinType clipperJoinType)
+    private static Path64 ToPath64(List<Vec2> points)
     {
-        // Convert to Clipper path
-        var path = new Path64(boundaryPoints.Count);
-        foreach (var pt in boundaryPoints)
-        {
-            path.Add(new Point64((long)(pt.Easting * Scale), (long)(pt.Northing * Scale)));
-        }
+        var path = new Path64(points.Count);
+        foreach (var point in points)
+            path.Add(new Point64((long)(point.Easting * Scale), (long)(point.Northing * Scale)));
+        return path;
+    }
 
-        var clipperOffset = new ClipperOffset();
-        clipperOffset.MiterLimit = 3.0; // Limit miter extension for very sharp corners
-
+    private IReadOnlyList<List<Vec2>> CreateClipperInwardOffsets(List<Vec2> boundaryPoints, double offsetDistance, JoinType clipperJoinType)
+    {
+        var path = ToPath64(boundaryPoints);
+        var inputIsPositive = Clipper.Area(path) > 0;
+        var clipperOffset = new ClipperOffset { MiterLimit = 3.0 };
         clipperOffset.AddPath(path, clipperJoinType, EndType.Polygon);
 
         var solution = new Paths64();
-        // Negative offset = shrink/inward
         clipperOffset.Execute(-offsetDistance * Scale, solution);
+        if (solution.Count == 0)
+            return System.Array.Empty<List<Vec2>>();
 
-        if (solution.Count == 0 || solution[0].Count < 3)
-            return null;
-
-        // Find the largest polygon (in case of multiple results)
-        Path64 largest = solution[0];
-        double largestArea = System.Math.Abs(Clipper.Area(solution[0]));
-        for (int i = 1; i < solution.Count; i++)
+        var results = new List<List<Vec2>>();
+        foreach (var component in solution)
         {
-            double a = System.Math.Abs(Clipper.Area(solution[i]));
-            if (a > largestArea)
+            if (component.Count < 3 || (Clipper.Area(component) > 0) != inputIsPositive)
+                continue;
+
+            // Clip each independent component separately against the source boundary.
+            // Keeping all valid results avoids losing smaller field areas after a neck collapses.
+            var clipper = new Clipper64();
+            clipper.AddSubject(new Paths64 { component });
+            clipper.AddClip(new Paths64 { path });
+            var clipped = new Paths64();
+            clipper.Execute(ClipType.Intersection, FillRule.NonZero, clipped);
+
+            var candidates = clipped.Count > 0 ? clipped : new Paths64 { component };
+            foreach (var candidate in candidates)
             {
-                largestArea = a;
-                largest = solution[i];
+                if (candidate.Count < 3 || (Clipper.Area(candidate) > 0) != inputIsPositive)
+                    continue;
+                var polygon = new List<Vec2>(candidate.Count);
+                foreach (var point in candidate)
+                    polygon.Add(new Vec2(point.X / Scale, point.Y / Scale));
+                if (polygon.Count >= 3)
+                    results.Add(polygon);
             }
         }
 
-        // Clip the offset result against the original boundary to ensure
-        // no points extend outside (can happen in narrow spikes)
-        var clipper = new Clipper64();
-        clipper.AddSubject(new Paths64 { largest });
-        clipper.AddClip(new Paths64 { path });
-        var clipped = new Paths64();
-        clipper.Execute(ClipType.Intersection, FillRule.NonZero, clipped);
-
-        Path64 finalPath = largest;
-        if (clipped.Count > 0)
-        {
-            // Use the largest clipped result
-            finalPath = clipped[0];
-            double clippedArea = System.Math.Abs(Clipper.Area(clipped[0]));
-            for (int i = 1; i < clipped.Count; i++)
-            {
-                double a = System.Math.Abs(Clipper.Area(clipped[i]));
-                if (a > clippedArea) { clippedArea = a; finalPath = clipped[i]; }
-            }
-        }
-
-        // Convert back to Vec2
-        var result = new List<Vec2>(finalPath.Count);
-        foreach (var pt in finalPath)
-        {
-            result.Add(new Vec2(pt.X / Scale, pt.Y / Scale));
-        }
-
-        System.Diagnostics.Debug.WriteLine(
-            $"[PolygonOffset] Clipper offset: {boundaryPoints.Count} input points -> {result.Count} output points");
-
-        return result;
+        return results
+            .OrderByDescending(polygon => System.Math.Abs(Clipper.Area(ToPath64(polygon))))
+            .ToList();
     }
 
     /// <summary>
