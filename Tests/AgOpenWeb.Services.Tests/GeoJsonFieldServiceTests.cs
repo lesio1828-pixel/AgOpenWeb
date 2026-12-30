@@ -151,6 +151,9 @@ public class GeoJsonFieldServiceTests
         };
 
         GeoJsonFieldService.SaveHeadlandLine(_tempDir, headlands);
+
+        // A later field/boundary save owns other GeoJSON roles and must not erase the headland paths.
+        GeoJsonFieldService.Save(field, tracks: null);
         var loaded = GeoJsonFieldService.LoadHeadlandLine(_tempDir);
 
         Assert.That(loaded.Tracks, Has.Count.EqualTo(2));
