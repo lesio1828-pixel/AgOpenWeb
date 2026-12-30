@@ -80,6 +80,7 @@ public sealed class NullMapService : IMapService
 
     public void SetHeadlandLine(IReadOnlyList<Vec3>? headlandPoints) { }
     public void SetHeadlandPreview(IReadOnlyList<Vec2>? previewPoints) { }
+    public void SetHeadlandPreviews(IReadOnlyList<IReadOnlyList<Vec2>> previewLines) { }
     public void SetHeadlandVisible(bool visible) { }
 
     public void SetYouTurnPath(IReadOnlyList<(double Easting, double Northing)>? turnPath) { }
