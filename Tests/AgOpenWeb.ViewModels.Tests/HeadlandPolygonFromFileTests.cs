@@ -232,6 +232,43 @@ public class HeadlandPolygonFromFileTests
     }
 
     [Test]
+    public async Task Removing_the_primary_ring_saves_remaining_ring_and_reloads_it()
+    {
+        var existing = GeoJsonFieldService.LoadHeadlandLine(_dir);
+        existing.Tracks.Add(new HeadlandPath
+        {
+            Name = "Headland 2",
+            MoveDistance = 20,
+            TrackPoints = new List<Vec3>
+            {
+                new(300, 300, 0), new(340, 300, 0),
+                new(340, 340, 0), new(300, 340, 0), new(300, 300, 0),
+            },
+        });
+        GeoJsonFieldService.SaveHeadlandLine(_dir, existing);
+
+        var vm = await OpenAsync();
+        vm.CurrentHeadlandLine = null;
+        Assert.That(_fieldService.FlushWrites(TimeSpan.FromSeconds(10)), Is.True);
+
+        var saved = GeoJsonFieldService.LoadHeadlandLine(_dir);
+        Assert.Multiple(() =>
+        {
+            Assert.That(saved.Tracks, Has.Count.EqualTo(1));
+            Assert.That(saved.Tracks[0].TrackPoints[0].Easting, Is.EqualTo(300).Within(0.01));
+            Assert.That(saved.Tracks[0].TrackPoints[0].Northing, Is.EqualTo(300).Within(0.01));
+        });
+
+        var reopened = await OpenAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(reopened.CurrentHeadlandLines, Has.Count.EqualTo(1));
+            Assert.That(reopened.CurrentHeadlandLine![0].Easting, Is.EqualTo(300).Within(0.01));
+            Assert.That(reopened.HasHeadland, Is.True);
+        });
+    }
+
+    [Test]
     public async Task Delete_all_clears_every_independent_headland_ring()
     {
         var vm = await OpenAsync();
