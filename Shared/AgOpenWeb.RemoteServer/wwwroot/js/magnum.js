@@ -779,9 +779,21 @@
   });
   document.getElementById('geoportal-pick-gps')?.addEventListener('click', event => {
     event.stopPropagation();
+    // A buffered pose can remain drawable briefly after the receiver stops sending
+    // valid fixes. Require fresh Status + Tick frames and a positive fix before ULDK.
+    const now = performance.now();
+    const statusFresh = now - latestAgroStatusAt < 2000;
+    const tickFresh = now - latestAgroTickAt < 1500;
+    const fixOk = Number(latestAgroStatus?.fixQuality) > 0
+      && Number(latestAgroTick?.fix) > 0
+      && latestAgroStatus?.gpsOk !== false;
+    if (!statusFresh || !tickFresh || !fixOk) {
+      geoStatus.textContent = 'Brak aktualnego, poprawnego fixa GPS. Sprawdź odbiornik i poczekaj na świeże dane.';
+      return;
+    }
     const pose = typeof renderPose === 'function' ? renderPose() : null;
     if (!pose || !Number.isFinite(pose.e) || !Number.isFinite(pose.n)) {
-      geoStatus.textContent = 'Brak aktualnej pozycji GPS. Sprawdź odbiornik i jakość fixa.';
+      geoStatus.textContent = 'Brak aktualnej pozycji pojazdu GPS.';
       return;
     }
     // Reuse the same ULDK identify path as a finger tap, at the live vehicle position.
