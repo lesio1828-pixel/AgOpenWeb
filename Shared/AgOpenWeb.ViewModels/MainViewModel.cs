@@ -1981,9 +1981,18 @@ public partial class MainViewModel : ObservableObject
             // An AB line: tram lines parallel to it plus the boundary tram track, as AgOpenGPS's
             // CABLine.BuildTram; the lines end at that track (#1262). A straight line's
             // offsets can't fold, so this doesn't bring back the curved-field "web".
-            if (State.Field.CurrentBoundary?.OuterBoundary?.Points is { Count: >= 3 } fence) // first: the lines end at it (#1262)
-                _tramLineService.GenerateBoundaryTramTracks(
-                    fence.Select(p => new Models.Base.Vec3(p.Easting, p.Northing, p.Heading)).ToList());
+            if (State.Field.CurrentBoundary is { } boundaryForAb)
+            {
+                var boundaryParts = (boundaryForAb.OuterBoundary is { IsValid: true } primary
+                        ? new[] { primary }.Concat(boundaryForAb.AdditionalOuterBoundaries.Where(p => p.IsValid))
+                        : boundaryForAb.AdditionalOuterBoundaries.Where(p => p.IsValid))
+                    .Where(p => p.Points.Count >= 3)
+                    .Select(p => (IReadOnlyList<Models.Base.Vec3>)p.Points
+                        .Select(point => new Models.Base.Vec3(point.Easting, point.Northing, point.Heading))
+                        .ToList())
+                    .ToList();
+                _tramLineService.GenerateBoundaryTramTracks(boundaryParts);
+            }
             _tramLineService.GenerateParallelTramLines(track, fieldWidth);
         }
         else if (!_hasTramSystemsEverUsed)
