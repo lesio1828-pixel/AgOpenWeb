@@ -3089,17 +3089,22 @@ public partial class MainViewModel : ObservableObject
         get => State.Field.HeadlandLine;
         set
         {
-            State.Field.HeadlandLine = value;
+            // The legacy single-ring setter edits the primary ring; retain any
+            // additional independent rings already loaded for this field.
+            var existingRings = State.Field.HeadlandLines;
+            if (value is { Count: >= 3 })
+                State.Field.SetHeadlandLines(new[] { value }.Concat(existingRings.Skip(1)));
+            else
+                State.Field.SetHeadlandLines(null);
+
             OnPropertyChanged();
-            _mapService.SetHeadlandLine(value);
-            SaveHeadlandToFile(value);
+            OnPropertyChanged(nameof(CurrentHeadlandLines));
+            OnPropertyChanged(nameof(CurrentHeadlandLineForPreview));
+            _mapService.SetHeadlandLine(State.Field.HeadlandLine);
+            SaveHeadlandLinesToFile(State.Field.HeadlandLines);
             DropHeadlandPolygon();
 
-            // Set HasHeadland based on whether we have a valid headland line
-            HasHeadland = value != null && value.Count >= 3;
-
-            // Sync to FieldState for section control headland detection
-            State.Field.HeadlandLine = value;
+            HasHeadland = State.Field.HasHeadland;
         }
     }
 
@@ -3374,11 +3379,12 @@ public partial class MainViewModel : ObservableObject
     {
         get
         {
-            if (!HasHeadland || State.Field.HeadlandLine == null || State.Field.HeadlandLine.Count < 3)
+            var rings = State.Field.HeadlandLines.Where(line => line is { Count: >= 3 }).ToList();
+            if (!HasHeadland || rings.Count == 0)
                 return HeadlandSegments.Count > 0 ? $"{HeadlandSegments.Count} lines (no intersections)" : "No headland lines";
 
-            double area = System.Math.Abs(HeadlandGeometry.CalculateSignedArea(State.Field.HeadlandLine)) / 10000.0; // m2 -> hectares
-            return $"{area:F2} ha ({HeadlandSegments.Count} lines)";
+            double area = rings.Sum(line => System.Math.Abs(HeadlandGeometry.CalculateSignedArea(line))) / 10000.0;
+            return $"{area:F2} ha ({rings.Count} headland rings)";
         }
     }
 
