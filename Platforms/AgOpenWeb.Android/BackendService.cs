@@ -34,6 +34,7 @@ internal sealed class BackendService : Service
     private const int NotificationId = 1;
 
     private static AndroidBackendHost? _host;
+    private static Task? _startTask;
     private static readonly object Gate = new();
     private static WifiManager.WifiLock? _wifiLock;
     private static WifiManager.MulticastLock? _multicastLock;
@@ -84,7 +85,7 @@ internal sealed class BackendService : Service
                     HostReady = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
                 var host = new AndroidBackendHost();
                 _host = host;
-                _ = Task.Run(async () =>
+                _startTask = Task.Run(async () =>
                 {
                     try
                     {
@@ -122,10 +123,22 @@ internal sealed class BackendService : Service
     public override void OnDestroy()
     {
         AndroidBackendHost? host;
-        lock (Gate) { host = _host; _host = null; }
+        Task? startTask;
+        lock (Gate)
+        {
+            host = _host;
+            startTask = _startTask;
+            _host = null;
+            _startTask = null;
+        }
         if (host != null)
         {
-            // Block briefly so the config + field-state save completes before the process exits.
+            // Startup owns the host until it completes. Wait before StopAsync: calling StopAsync
+            // while IsRunning is still false would otherwise return, then the background startup
+            // could finish after OnDestroy and leave the backend alive without its service.
+            try { startTask?.GetAwaiter().GetResult(); }
+            catch (Exception ex) { Console.WriteLine($"[BackendService] host start wait failed: {ex.Message}"); }
+            // Block so config + field-state save completes before the process exits.
             try { host.StopAsync().GetAwaiter().GetResult(); }
             catch (Exception ex) { Console.WriteLine($"[BackendService] host stop failed: {ex.Message}"); }
         }
