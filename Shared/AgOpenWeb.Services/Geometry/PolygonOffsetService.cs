@@ -135,9 +135,20 @@ public class PolygonOffsetService : IPolygonOffsetService
     /// </summary>
     private static Path64 ToPath64(List<Vec2> points)
     {
+        // Clipper2 expects an implicitly closed polygon. GPS/KML and field-boundary
+        // callers commonly include the first vertex again as the final point; remove
+        // that duplicate (and consecutive duplicate samples) before offsetting.
         var path = new Path64(points.Count);
         foreach (var point in points)
-            path.Add(new Point64((long)(point.Easting * Scale), (long)(point.Northing * Scale)));
+        {
+            var scaled = new Point64((long)(point.Easting * Scale), (long)(point.Northing * Scale));
+            if (path.Count == 0 || path[^1] != scaled)
+                path.Add(scaled);
+        }
+
+        if (path.Count > 1 && path[0] == path[^1])
+            path.RemoveAt(path.Count - 1);
+
         return path;
     }
 
