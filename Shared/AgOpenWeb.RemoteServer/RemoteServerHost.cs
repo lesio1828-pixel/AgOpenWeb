@@ -1226,8 +1226,10 @@ public sealed class RemoteServerHost
                  AgOpenWeb.Services.BugReport.BugReportAttachments.Remove(path, name)))));
 
         await server.StartAsync().ConfigureAwait(false);
-        _broadcaster.Start(BroadcastLoop);
+        // Publish the listener before starting the broadcaster: if its startup fails,
+        // StopAsync must still be able to close the already-bound TCP port.
         _server = server;
+        _broadcaster.Start(BroadcastLoop);
     }
 
     // A bug report the app wrote: filename only (no path traversal), bugreport_*.zip, present.
