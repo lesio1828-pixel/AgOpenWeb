@@ -231,6 +231,7 @@
   vm.CurrentHeadlandLine = count 9 #2c044e0d
   vm.CurrentHeadlandLineForPreview = count 9 #2c044e0d
   vm.HasHeadland = True
+vm.CurrentHeadlandLines = count 1 #0af7e860
   vm.HeadlandSegments = count 1 #4079f097
   vm.HeadlandSegments[0].BoundaryEndIndex = 16
   vm.HeadlandSegments[0].BoundaryIndex = 0
