@@ -97,6 +97,29 @@ public class HeadlandPolygonFromFileTests
     private static double West(IReadOnlyList<Vec3> line) => line.Min(p => p.Easting);
 
     [Test]
+    public async Task Clearing_the_primary_legacy_ring_keeps_other_independent_rings()
+    {
+        var vm = await OpenAsync();
+        static List<Vec3> Ring(double e, double n) => new()
+        {
+            new Vec3(e, n, 0), new Vec3(e + 10, n, 0),
+            new Vec3(e + 10, n + 10, 0), new Vec3(e, n + 10, 0),
+        };
+        vm.State.Field.SetHeadlandLines(new[] { Ring(0, 0), Ring(100, 200) });
+
+        vm.CurrentHeadlandLine = null;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.CurrentHeadlandLines, Has.Count.EqualTo(1));
+            Assert.That(vm.CurrentHeadlandLine, Is.Not.Null);
+            Assert.That(vm.CurrentHeadlandLine![0].Easting, Is.EqualTo(100));
+            Assert.That(vm.CurrentHeadlandLine[0].Northing, Is.EqualTo(200));
+            Assert.That(vm.HasHeadland, Is.True);
+        });
+    }
+
+    [Test]
     public async Task Delete_all_removes_a_headland_the_file_also_carried_as_a_polygon()
     {
         var vm = await OpenAsync();
