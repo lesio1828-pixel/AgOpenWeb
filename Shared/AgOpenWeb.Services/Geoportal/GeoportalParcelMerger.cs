@@ -54,15 +54,9 @@ public static class GeoportalParcelMerger
             && merged is not NetTopologySuite.Geometries.MultiPolygon)
             throw new InvalidOperationException("Wynik łączenia działek nie jest prawidłową geometrią poligonową.");
 
-        IEnumerable<NetTopologySuite.Geometries.Polygon> polygons =
-            merged is NetTopologySuite.Geometries.Polygon polygon
-                ? new[] { polygon }
-                : ((NetTopologySuite.Geometries.MultiPolygon)merged).Geometries
-                    .Cast<NetTopologySuite.Geometries.Polygon>();
-        if (polygons.Any(x => x.NumInteriorRings > 0))
-            throw new InvalidOperationException(
-                "Połączenie działek utworzyłoby wewnętrzny otwór. Taki obrys wymaga ręcznej weryfikacji.");
-
+        // Preserve valid interior rings. The client calculates net area by subtracting
+        // holes from each exterior ring; rejecting them here would prevent multi-parcel
+        // transfers from reporting the correct measured area.
         var result = new WKTWriter().Write(merged);
         if (result.Length > MaximumWktCharacters)
             throw new InvalidOperationException("Połączona geometria przekracza limit 5 MB.");
