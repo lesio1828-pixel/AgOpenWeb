@@ -395,6 +395,12 @@ const transport = RemoteTransport.create({
     if (_geoportalPendingCenter) {
       const pending = _geoportalPendingCenter;
       _geoportalPendingCenter = null;
+      // The scene may carry a zero origin when no field is loaded. Preserve the
+      // Geoportal's independently acquired map center in that case.
+      if (!Number.isFinite(originLat) || !Number.isFinite(originLon) || (originLat === 0 && originLon === 0)) {
+        originLat = pending.latitude;
+        originLon = pending.longitude;
+      }
       applyGeoportalCenter(pending.latitude, pending.longitude);
     }
     if (isFollowMode() && (!tick || !tick.pose) && s.boundaries.length && s.boundaries[0].length) {
