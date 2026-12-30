@@ -678,65 +678,6 @@
   });
   document.getElementById('geoportal-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); endMapTap(); geoPanel.hidden = true; });
   geoResults?.addEventListener('change', () => { clearGeoportalAggregate(); updateGeoActions(); });
-  document.getElementById('geoportal-search')?.addEventListener('click', async () => {
-    const raw = document.getElementById('geoportal-query').value;
-    const parcelIds = raw.split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
-    if (!parcelIds.length) { geoStatus.textContent = 'Wpisz identyfikator działki lub obręb i numer.'; return; }
-    if (parcelIds.length > 10) { geoStatus.textContent = 'Jednorazowo można wyszukać maksymalnie 10 pozycji.'; return; }
-    geoStatus.textContent = 'Łączę się z ULDK GUGiK…';
-    geoResults.replaceChildren(); geoportalFound = []; clearGeoportalAggregate(); updateGeoActions();
-    try {
-      const response = await fetch('/api/geoportal/lookup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ parcelIds }) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Błąd wyszukiwania');
-      geoportalFound = (data.results || []).filter(x => x.found && x.parcelId);
-      for (const item of data.results || []) {
-        const row = document.createElement('label');
-        row.className = 'geo-result-row';
-        if (item.found) {
-          const check = document.createElement('input'); check.type = 'checkbox'; check.value = item.parcelId; check.checked = true;
-          row.append(check);
-          const text = document.createElement('span');
-          text.append(document.createTextNode(item.parcelId + ' — ' + [item.commune, item.region, item.parcelNumber].filter(Boolean).join(', ')));
-          const detail = document.createElement('small'); detail.textContent = [item.county, item.voivodeship].filter(Boolean).join(', ');
-          text.append(detail); row.append(text);
-        } else {
-          const text = document.createElement('span'); text.textContent = item.query + ': ' + (item.message || 'Nie znaleziono.');
-          row.append(text);
-        }
-        geoResults.append(row);
-      }
-      geoStatus.textContent = 'Znaleziono ' + geoportalFound.length + ' rekordów działek. Zaznacz te, które chcesz wykorzystać.';
-      updateGeoActions();
-    } catch (error) { geoStatus.textContent = 'Błąd ULDK: ' + error.message; }
-  });
-  async function searchGeoportalLocality() {
-    const input = document.getElementById('geoportal-locality');
-    const button = document.getElementById('geoportal-location-search');
-    const locality = input?.value.trim() || '';
-    if (locality.length < 2) { geoStatus.textContent = 'Wpisz nazwę miejscowości.'; return; }
-    button.disabled = true;
-    geoStatus.textContent = 'Szukam miejscowości w Polsce…';
-    try {
-      const response = await fetch('/api/geoportal/location', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ locality })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Nie znaleziono miejscowości.');
-      if (typeof window.geoportalCenterAt !== 'function'
-          || !window.geoportalCenterAt(data.latitude, data.longitude))
-        throw new Error('Nie można wyśrodkować mapy na zwróconych współrzędnych.');
-      geoStatus.textContent = 'Mapa wyśrodkowana na: ' + data.displayName + '. ' +
-        (data.attribution || 'OpenStreetMap / Nominatim') +
-        '. Teraz wskaż działkę na mapie albo wyszukaj jej identyfikator w ULDK.';
-    } catch (error) { geoStatus.textContent = 'Wyszukiwanie miejscowości nieudane: ' + error.message; }
-    finally { button.disabled = false; }
-  }
-  document.getElementById('geoportal-location-search')?.addEventListener('click', searchGeoportalLocality);
-  document.getElementById('geoportal-locality')?.addEventListener('keydown', event => {
-    if (event.key === 'Enter') searchGeoportalLocality();
-  });
   document.getElementById('geoportal-pick-map')?.addEventListener('click', e => {
     e.stopPropagation();
     geoStatus.textContent = 'Dotknij mapy wewnątrz działki, którą chcesz dodać.';
