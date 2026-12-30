@@ -1586,7 +1586,7 @@ public partial class MainViewModel : ObservableObject
             // leaks across field-switch boundaries (e.g. close field A,
             // create field B → field A's headland reappears on B because
             // segments / preview were never cleared).
-            State.Field.HeadlandLine = null;
+            State.Field.SetHeadlandLines(null);
             State.Field.HeadlandDistance = 0;
             HeadlandDistance = DefaultHeadlandDistance; // the builder starts afresh, not from the last field's (#965)
 
@@ -1606,23 +1606,24 @@ public partial class MainViewModel : ObservableObject
         try
         {
             var headlandLine = Services.GeoJson.GeoJsonFieldService.LoadHeadlandLine(field.DirectoryPath);
+            var validHeadlandTracks = headlandLine.Tracks
+                .Where(track => track.TrackPoints != null && track.TrackPoints.Count >= 3)
+                .ToList();
 
-            if (headlandLine.Tracks.Count > 0 && headlandLine.Tracks[0].TrackPoints.Count > 0)
+            if (validHeadlandTracks.Count > 0)
             {
-                // Update centralized state
-                State.Field.HeadlandLine = headlandLine.Tracks[0].TrackPoints;
-                State.Field.HeadlandDistance = headlandLine.Tracks[0].MoveDistance;
-
-                // Use direct field assignment to avoid triggering save
-                State.Field.HeadlandLine = headlandLine.Tracks[0].TrackPoints;
+                // Keep every independent ring; HeadlandLine remains the primary compatibility ring.
+                State.Field.SetHeadlandLines(validHeadlandTracks.Select(track => track.TrackPoints));
+                State.Field.HeadlandDistance = validHeadlandTracks[0].MoveDistance;
                 _mapService.SetHeadlandLine(State.Field.HeadlandLine);
                 OnPropertyChanged(nameof(CurrentHeadlandLine));
+                OnPropertyChanged(nameof(CurrentHeadlandLineForPreview));
 
                 HasHeadland = true;
                 IsHeadlandOn = true;
-                HeadlandDistance = headlandLine.Tracks[0].MoveDistance;
+                HeadlandDistance = validHeadlandTracks[0].MoveDistance;
 
-                _logger.LogDebug($"[Headland] Loaded headland from {field.DirectoryPath} ({State.Field.HeadlandLine.Count} points)");
+                _logger.LogDebug($"[Headland] Loaded {validHeadlandTracks.Count} headland ring(s) from {field.DirectoryPath}");
             }
             else
             {
@@ -4221,30 +4222,37 @@ public partial class MainViewModel : ObservableObject
     /// <summary>
     /// Save headland line to file in the active field directory
     /// </summary>
-    private void SaveHeadlandToFile(List<Models.Base.Vec3>? headlandPoints)
+    private void SaveHeadlandToFile(List<Models.Base.Vec3>? headlandPoints) =>
+        SaveHeadlandLinesToFile(headlandPoints is { Count: >= 3 }
+            ? new[] { headlandPoints }
+            : System.Array.Empty<List<Models.Base.Vec3>>());
+
+    private void SaveHeadlandLinesToFile(IEnumerable<List<Models.Base.Vec3>> headlandLines)
     {
         var activeField = _fieldService.ActiveField;
-        if (activeField == null || string.IsNullOrEmpty(activeField.DirectoryPath)) return; // no field to save to
+        if (activeField == null || string.IsNullOrEmpty(activeField.DirectoryPath)) return;
 
         try
         {
             var headlandLine = new Models.Guidance.HeadlandLine();
-
-            if (headlandPoints != null && headlandPoints.Count > 0)
+            int index = 0;
+            foreach (var points in headlandLines.Where(line => line != null && line.Count >= 3))
             {
-                var headlandPath = new Models.Guidance.HeadlandPath
+                headlandLine.Tracks.Add(new Models.Guidance.HeadlandPath
                 {
-                    Name = "Headland",
-                    TrackPoints = headlandPoints,
+                    Name = index == 0 ? "Headland" : $"Headland {index + 1}",
+                    TrackPoints = points,
                     MoveDistance = HeadlandDistance,
                     Mode = 0,
                     APointIndex = 0
-                };
-                headlandLine.Tracks.Add(headlandPath);
+                });
+                index++;
             }
 
-            _fieldService.WriteInBackground(Services.GeoJson.GeoJsonFieldService.PrepareSaveHeadlandLine(activeField.DirectoryPath, headlandLine), ex => _logger.LogDebug($"[Headland] Failed to save headland: {ex.Message}"));
-            _logger.LogDebug($"[Headland] Saved headland to {activeField.DirectoryPath} ({headlandPoints?.Count ?? 0} points)");
+            _fieldService.WriteInBackground(
+                Services.GeoJson.GeoJsonFieldService.PrepareSaveHeadlandLine(activeField.DirectoryPath, headlandLine),
+                ex => _logger.LogDebug($"[Headland] Failed to save headland: {ex.Message}"));
+            _logger.LogDebug($"[Headland] Saved {index} headland ring(s) to {activeField.DirectoryPath}");
         }
         catch (System.Exception ex)
         {
