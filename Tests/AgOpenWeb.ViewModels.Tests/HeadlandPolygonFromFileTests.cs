@@ -291,6 +291,39 @@ public class HeadlandPolygonFromFileTests
     }
 
     [Test]
+    public async Task Delete_all_saves_empty_headlands_and_the_field_reopens_without_them()
+    {
+        var existing = GeoJsonFieldService.LoadHeadlandLine(_dir);
+        existing.Tracks.Add(new HeadlandPath
+        {
+            Name = "Headland 2",
+            MoveDistance = 20,
+            TrackPoints = new List<Vec3>
+            {
+                new(300, 300, 0), new(340, 300, 0),
+                new(340, 340, 0), new(300, 340, 0), new(300, 300, 0),
+            },
+        });
+        GeoJsonFieldService.SaveHeadlandLine(_dir, existing);
+
+        var vm = await OpenAsync();
+        vm.RemoteDeleteAllHeadland();
+        Assert.That(_fieldService.FlushWrites(TimeSpan.FromSeconds(10)), Is.True);
+
+        var saved = GeoJsonFieldService.LoadHeadlandLine(_dir);
+        Assert.That(saved.Tracks, Is.Empty, "the persisted headland file is empty");
+
+        var reopened = await OpenAsync();
+        Assert.Multiple(() =>
+        {
+            Assert.That(reopened.CurrentHeadlandLines, Is.Empty);
+            Assert.That(reopened.State.Field.HeadlandLines, Is.Empty);
+            Assert.That(reopened.State.Field.HeadlandLine, Is.Null);
+            Assert.That(reopened.HasHeadland, Is.False);
+        });
+    }
+
+    [Test]
     public async Task Delete_all_removes_a_headland_the_file_also_carried_as_a_polygon()
     {
         var vm = await OpenAsync();
