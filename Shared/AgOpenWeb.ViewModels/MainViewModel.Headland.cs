@@ -76,6 +76,59 @@ public partial class MainViewModel
             return;
         }
 
+        // A whole-boundary segment is the direct closed-polygon offset path.
+        // Use the all-components builder here so a collapsed neck does not silently
+        // discard one of the resulting field regions before saving to FieldState.
+        if (HeadlandSegments.Count == 1 &&
+            HeadlandSegments[0].Type == Models.Headland.HeadlandSegmentType.Boundary)
+        {
+            var boundary = State.Field.CurrentBoundary;
+            var segment = HeadlandSegments[0];
+            var joinType = IsHeadlandCurveMode
+                ? Services.Geometry.OffsetJoinType.Round
+                : Services.Geometry.OffsetJoinType.Miter;
+            var built = _headlandBuilderService.BuildHeadland(boundary,
+                new Services.Headland.HeadlandBuildOptions
+                {
+                    Distance = segment.Offset,
+                    Passes = 1,
+                    JoinType = joinType
+                });
+            if (!built.Success || built.OuterHeadlandLines == null || built.OuterHeadlandLines.Count == 0)
+            {
+                ReportFailure(built.ErrorMessage ?? "Headland could not be built");
+                return;
+            }
+
+            var builtRings = built.OuterHeadlandLines
+                .Where(line => line is { Count: >= 3 })
+                .Select(line =>
+                {
+                    var ring = line.Select(point => new Vec3(point.Easting, point.Northing, point.Heading)).ToList();
+                    if (ring[0].Easting != ring[^1].Easting || ring[0].Northing != ring[^1].Northing)
+                        ring.Add(new Vec3(ring[0].Easting, ring[0].Northing, ring[0].Heading));
+                    return ring;
+                })
+                .Where(ring => ring.Count >= 4)
+                .ToList();
+            if (builtRings.Count == 0)
+            {
+                ReportFailure("Headland offset collapsed all boundary parts");
+                return;
+            }
+
+            CurrentHeadlandLines = builtRings;
+            HasHeadland = true;
+            IsHeadlandOn = true;
+            _mapService.SetHeadlandVisible(true);
+            OnPropertyChanged(nameof(HeadlandStatusText));
+            OnPropertyChanged(nameof(CurrentHeadlandLineForPreview));
+            segment.IsEffective = true;
+            SaveHeadlandSegments();
+            StatusMessage = $"Headland built ({builtRings.Count} independent ring(s))";
+            return;
+        }
+
         // Start with headland = boundary
         var bnd = State.Field.CurrentBoundary?.OuterBoundary;
         if (bnd?.Points == null || bnd.Points.Count < 3)
