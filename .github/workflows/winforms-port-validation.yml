@@ -29,6 +29,8 @@ jobs:
         run: dotnet test Tests/AgOpenWeb.RemoteServer.Tests/AgOpenWeb.RemoteServer.Tests.csproj --configuration Release
       - name: Build desktop host (Magnum serial monitor)
         run: dotnet build Platforms/AgOpenWeb.Desktop/AgOpenWeb.Desktop.csproj --configuration Release
+      - name: Test Geoportal geometry calculations
+        run: node --test Tests/AgOpenWeb.RemoteServer.Tests/JavaScript/*.test.cjs
       - name: Check web client JavaScript syntax
         run: |
           find Shared/AgOpenWeb.RemoteServer/wwwroot/js -type f -name '*.js' -print0 | while IFS= read -r -d '' file; do
