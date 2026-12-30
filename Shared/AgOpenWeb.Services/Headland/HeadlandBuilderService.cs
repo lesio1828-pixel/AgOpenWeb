@@ -39,21 +39,25 @@ public class HeadlandBuilderService(IPolygonOffsetService polygonOffsetService) 
 
         foreach (var boundaryPoints in outerParts)
         {
-            List<List<Vec2>> generatedPasses;
             if (options.Passes <= 1)
             {
-                var offset = polygonOffsetService.CreateInwardOffset(
+                // A single boundary can split into multiple independent inner regions
+                // when a narrow neck collapses. Preserve every resulting headland ring.
+                var offsets = polygonOffsetService.CreateInwardOffsets(
                     boundaryPoints, options.Distance, options.JoinType);
-                generatedPasses = offset != null && offset.Count >= 3
-                    ? new List<List<Vec2>> { offset }
-                    : new List<List<Vec2>>();
-            }
-            else
-            {
-                generatedPasses = polygonOffsetService.CreateMultiPassOffset(
-                    boundaryPoints, options.Distance, options.Passes, options.JoinType);
+                foreach (var offset in offsets.Where(pass => pass != null && pass.Count >= 3))
+                {
+                    var line = polygonOffsetService.CalculatePointHeadings(offset);
+                    if (line.Count < 3)
+                        continue;
+                    allPartPasses.Add(new List<List<Vec3>> { line });
+                    allOuterLines.Add(line);
+                }
+                continue;
             }
 
+            var generatedPasses = polygonOffsetService.CreateMultiPassOffset(
+                boundaryPoints, options.Distance, options.Passes, options.JoinType);
             var validPasses = generatedPasses
                 .Where(pass => pass != null && pass.Count >= 3)
                 .Select(pass => polygonOffsetService.CalculatePointHeadings(pass))
