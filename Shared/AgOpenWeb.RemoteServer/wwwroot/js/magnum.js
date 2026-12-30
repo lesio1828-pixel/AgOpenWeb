@@ -777,6 +777,18 @@
       }
     });
   });
+  document.getElementById('geoportal-pick-gps')?.addEventListener('click', event => {
+    event.stopPropagation();
+    const pose = typeof renderPose === 'function' ? renderPose() : null;
+    if (!pose || !Number.isFinite(pose.e) || !Number.isFinite(pose.n)) {
+      geoStatus.textContent = 'Brak aktualnej pozycji GPS. Sprawdź odbiornik i jakość fixa.';
+      return;
+    }
+    // Reuse the same ULDK identify path as a finger tap, at the live vehicle position.
+    document.getElementById('geoportal-pick-map')?.click();
+    if (mapTap && typeof mapTap.onTap === 'function') mapTap.onTap(pose.e, pose.n);
+    else geoStatus.textContent = 'Nie udało się uruchomić identyfikacji działki.';
+  });
   let agroFetchedHistoryDates = [];
   let agroHistoryKey = '';
   async function refreshAgroHistory(showErrors = false) {
