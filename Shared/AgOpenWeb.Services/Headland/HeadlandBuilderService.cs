@@ -18,73 +18,58 @@ public class HeadlandBuilderService(IPolygonOffsetService polygonOffsetService) 
     /// <inheritdoc/>
     public HeadlandBuildResult BuildHeadland(Boundary boundary, HeadlandBuildOptions options)
     {
-        if (boundary?.OuterBoundary == null || !boundary.OuterBoundary.IsValid)
-        {
+        if (boundary == null)
             return HeadlandBuildResult.Fail("No valid boundary available");
-        }
-
         if (options.Distance <= 0)
-        {
             return HeadlandBuildResult.Fail("Headland distance must be greater than 0");
-        }
 
-        // Convert boundary points to Vec2 list
-        var boundaryPoints = boundary.OuterBoundary.Points
-            .Select(p => new Vec2(p.Easting, p.Northing))
-            .ToList();
+        var outerParts = new List<List<Vec2>>();
+        if (boundary.OuterBoundary is { IsValid: true } primary)
+            outerParts.Add(primary.Points.Select(p => new Vec2(p.Easting, p.Northing)).ToList());
+        outerParts.AddRange(boundary.AdditionalOuterBoundaries
+            .Where(p => p.IsValid)
+            .Select(p => p.Points.Select(point => new Vec2(point.Easting, point.Northing)).ToList()));
 
-        if (boundaryPoints.Count < 3)
+        outerParts = outerParts.Where(points => points.Count >= 3).ToList();
+        if (outerParts.Count == 0)
+            return HeadlandBuildResult.Fail("No valid outer boundary available");
+
+        var allOuterLines = new List<List<Vec3>>();
+        List<List<Vec2>>? primaryPasses = null;
+
+        foreach (var boundaryPoints in outerParts)
         {
-            return HeadlandBuildResult.Fail("Boundary must have at least 3 points");
-        }
-
-        // Create the offset polygon
-        List<Vec2>? offsetPoints;
-
-        if (options.Passes == 1)
-        {
-            offsetPoints = polygonOffsetService.CreateInwardOffset(
-                boundaryPoints,
-                options.Distance,
-                options.JoinType);
-        }
-        else
-        {
-            // For multi-pass, get the innermost pass
-            var allPasses = polygonOffsetService.CreateMultiPassOffset(
-                boundaryPoints,
-                options.Distance,
-                options.Passes,
-                options.JoinType);
-
-            if (allPasses.Count == 0)
+            List<Vec2>? offsetPoints;
+            if (options.Passes <= 1)
             {
-                return HeadlandBuildResult.Fail("Headland distance too large for this boundary");
+                offsetPoints = polygonOffsetService.CreateInwardOffset(
+                    boundaryPoints, options.Distance, options.JoinType);
+            }
+            else
+            {
+                var passes = polygonOffsetService.CreateMultiPassOffset(
+                    boundaryPoints, options.Distance, options.Passes, options.JoinType);
+                if (passes.Count == 0)
+                    continue;
+                offsetPoints = passes[passes.Count - 1];
+                if (primaryPasses == null)
+                    primaryPasses = passes;
             }
 
-            // Use innermost pass as the headland line
-            offsetPoints = allPasses[allPasses.Count - 1];
-
-            // Store all passes in result
-            var result = new HeadlandBuildResult
-            {
-                Success = true,
-                OuterHeadlandLine = polygonOffsetService.CalculatePointHeadings(offsetPoints),
-                AllPasses = allPasses.Select(p => polygonOffsetService.CalculatePointHeadings(p)).ToList()
-            };
-
-            return result;
+            if (offsetPoints != null && offsetPoints.Count >= 3)
+                allOuterLines.Add(polygonOffsetService.CalculatePointHeadings(offsetPoints));
         }
 
-        if (offsetPoints == null || offsetPoints.Count < 3)
+        if (allOuterLines.Count == 0)
+            return HeadlandBuildResult.Fail("Headland distance too large - all boundary parts collapsed");
+
+        return new HeadlandBuildResult
         {
-            return HeadlandBuildResult.Fail("Headland distance too large - polygon collapsed");
-        }
-
-        // Calculate headings for each point
-        var headlandWithHeadings = polygonOffsetService.CalculatePointHeadings(offsetPoints);
-
-        return HeadlandBuildResult.Ok(headlandWithHeadings);
+            Success = true,
+            OuterHeadlandLine = allOuterLines[0],
+            OuterHeadlandLines = allOuterLines,
+            AllPasses = primaryPasses?.Select(p => polygonOffsetService.CalculatePointHeadings(p)).ToList()
+        };
     }
 
     /// <inheritdoc/>
