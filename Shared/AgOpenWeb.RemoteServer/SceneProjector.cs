@@ -152,6 +152,10 @@ public sealed class SceneProjector : System.IDisposable
         var hl = f.HeadlandLine;
         if (hl != null && hl.Count >= 3)
             headland = hl.Select(p => new Vec2Dto(p.Easting, p.Northing)).ToList();
+        var headlands = f.HeadlandLines
+            .Where(line => line.Count >= 3)
+            .Select(line => (IReadOnlyList<Vec2Dto>)line.Select(p => new Vec2Dto(p.Easting, p.Northing)).ToList())
+            .ToList();
 
         // The followed offset line (DisplayLine) — the line the tractor is
         // steering to, parallel to the active reference track and shifted by the
@@ -256,6 +260,7 @@ public sealed class SceneProjector : System.IDisposable
             boundaryInner,
             tracks,
             headland,
+            headlands,
             guidanceLine,
             toolSections,
             uTurnPath,
@@ -1034,6 +1039,7 @@ public sealed class SceneProjector : System.IDisposable
         if (bnd?.InnerBoundaries != null)
             foreach (var inner in bnd.InnerBoundaries.ToArray()) h = h * 31 + inner.Points.Count;
         h = h * 31 + (f.HeadlandLine?.Count ?? 0);
+        foreach (var ring in f.HeadlandLines) h = h * 31 + ring.Count;
         h = h * 31 + (_state.FieldTools.ShowRecordedPaths ? 1 : 0); // #110
         // Contour reference strip (a new list per change) + lock.
         h = h * 31 + (_state.Operation.IsContourOn && _state.Operation.ContourRef is { } cr ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(cr) : 0);
