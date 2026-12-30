@@ -106,6 +106,38 @@ public class HeadlandUndoTests
     }
 
     [Test]
+    public void Editing_and_undoing_segments_preserves_headland_rings_on_all_outer_field_parts()
+    {
+        var extra = new BoundaryPolygon();
+        foreach (var (e, n) in new[] { (300d, 0d), (500d, 0d), (500d, 200d), (300d, 200d) })
+            extra.Points.Add(new BoundaryPoint(e, n, 0));
+        extra.UpdateBounds();
+        _vm.State.Field.CurrentBoundary!.AdditionalOuterBoundaries.Add(extra);
+
+        _vm.RemoteCreateHeadlandWholeBoundary(20);
+        _vm.RemoteCreateHeadlandFromMapPoints(false, 30, 0, 0, 200, 0);
+        Assert.That(_vm.CurrentHeadlandLines, Has.Count.EqualTo(2),
+            "both disjoint field parts have a headland before editing");
+
+        static string Rings(MainViewModel vm) =>
+            string.Join("|", vm.CurrentHeadlandLines.Select(ring =>
+                string.Join(";", ring.Select(p => $"{p.Easting:F2},{p.Northing:F2}"))));
+        var before = Rings(_vm);
+
+        _vm.RemoteSetHeadlandOffsetAt(1, 12);
+        Assert.That(_vm.CurrentHeadlandLines, Has.Count.EqualTo(2),
+            "editing the primary field part must not discard the separate field part");
+        Assert.That(Rings(_vm), Is.Not.EqualTo(before));
+
+        _vm.RemoteUndoHeadland();
+
+        Assert.That(_vm.CurrentHeadlandLines, Has.Count.EqualTo(2),
+            "undo must restore both independent headland rings");
+        Assert.That(Rings(_vm), Is.EqualTo(before),
+            "undo restores the exact geometry of both field parts");
+    }
+
+    [Test]
     public void Undo_goes_back_one_edit_at_a_time_to_no_headland()
     {
         var none = Shown();
