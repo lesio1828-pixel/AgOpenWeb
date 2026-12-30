@@ -98,6 +98,7 @@ public interface IMapService
     // Headland visualization
     void SetHeadlandLine(IReadOnlyList<Vec3>? headlandPoints);
     void SetHeadlandPreview(IReadOnlyList<Vec2>? previewPoints);
+    void SetHeadlandPreviews(IReadOnlyList<IReadOnlyList<Vec2>> previewLines);
     void SetHeadlandVisible(bool visible);
 
     // YouTurn path visualization
