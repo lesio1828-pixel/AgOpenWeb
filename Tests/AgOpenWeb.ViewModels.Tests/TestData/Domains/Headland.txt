@@ -250,6 +250,7 @@
   vm.SelectedHeadlandSegment = same as vm.HeadlandSegments[0]
   vm.State.Field.HasHeadland = True
   vm.State.Field.HeadlandLine = count 9 #2c044e0d
+  vm.State.Field.HeadlandLines = count 1 #0af7e860
   vm.State.FieldTools.IsHeadlandOn = True
   vm.StatusMessage = Headland modified (1 cuts, 9 points)
   files: HeadlandSegments.json#1c0b142a field.geojson#be56de1d
