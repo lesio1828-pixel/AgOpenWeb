@@ -1894,17 +1894,20 @@ public partial class MainViewModel : ObservableObject
     {
         var config = _configStore.Tram;
 
-        // Set boundary fence for clipping tram lines
-        if (State.Field.CurrentBoundary?.OuterBoundary?.Points != null && State.Field.CurrentBoundary.OuterBoundary.Points.Count >= 3)
-        {
-            var fencePts = State.Field.CurrentBoundary.OuterBoundary.Points
-                .Select(p => new Models.Base.Vec3(p.Easting, p.Northing, p.Heading)).ToList();
-            _tramLineService.SetBoundaryFence(fencePts);
-        }
-        else
-        {
-            _tramLineService.SetBoundaryFence(null); // a deleted boundary no longer clips the lines
-        }
+        // Keep every disjoint outer part as an independent clipping polygon.
+        // Never join separate parcel rings into one fence: that would create false
+        // tramline segments across the gaps between parcels.
+        var boundaryFences = State.Field.CurrentBoundary is { } boundaryForTram
+            ? (boundaryForTram.OuterBoundary is { IsValid: true } primaryFence
+                    ? new[] { primaryFence }.Concat(boundaryForTram.AdditionalOuterBoundaries.Where(p => p.IsValid))
+                    : boundaryForTram.AdditionalOuterBoundaries.Where(p => p.IsValid))
+                .Where(p => p.Points.Count >= 3)
+                .Select(p => (IReadOnlyList<Models.Base.Vec3>)p.Points
+                    .Select(point => new Models.Base.Vec3(point.Easting, point.Northing, point.Heading))
+                    .ToList())
+                .ToList()
+            : new List<IReadOnlyList<Models.Base.Vec3>>();
+        _tramLineService.SetBoundaryFences(boundaryFences);
 
         double fieldWidth = 500;
         if (State.Field.CurrentBoundary is { } currentBoundary)
