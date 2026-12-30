@@ -496,11 +496,23 @@ public partial class MainViewModel
         }
     }
 
-    /// <summary>The open field's outer boundary (E/N), for Get Aerial Imagery; null without one.</summary>
-    public System.Collections.Generic.IReadOnlyList<(double E, double N)>? OuterBoundaryPoints() =>
-        IsFieldOpen && State.Field.CurrentBoundary?.OuterBoundary is { IsValid: true } outer
-            ? outer.Points.Select(p => (p.Easting, p.Northing)).ToList()
-            : null;
+    /// <summary>
+    /// All outer-boundary vertices (E/N), for the aerial imagery bounds. The imagery
+    /// capture uses the combined extent, so disconnected parcel parts must all contribute.
+    /// </summary>
+    public System.Collections.Generic.IReadOnlyList<(double E, double N)>? OuterBoundaryPoints()
+    {
+        if (!IsFieldOpen || State.Field.CurrentBoundary is not { IsValid: true } boundary)
+            return null;
+
+        var points = new System.Collections.Generic.List<(double E, double N)>();
+        if (boundary.OuterBoundary is { IsValid: true } outer)
+            points.AddRange(outer.Points.Select(p => (p.Easting, p.Northing)));
+        foreach (var part in boundary.AdditionalOuterBoundaries)
+            if (part.IsValid)
+                points.AddRange(part.Points.Select(p => (p.Easting, p.Northing)));
+        return points.Count >= 3 ? points : null;
+    }
 
     /// <summary>
     /// Padded WGS84 + Web-Mercator bounds for the aerial that should cover a drawn
