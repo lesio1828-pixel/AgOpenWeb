@@ -70,6 +70,28 @@ public interface IPolygonOffsetService
     List<List<Vec2>> CreateMultiPassOffset(List<Vec2> boundaryPoints, double offsetDistance, int passes, OffsetJoinType joinType = OffsetJoinType.Round);
 
     /// <summary>
+    /// Create all disconnected rings at each successive inward-offset pass.
+    /// The outer list is ordered from the first pass inward; each pass may contain
+    /// multiple independent regions after a narrow neck collapses.
+    /// </summary>
+    IReadOnlyList<IReadOnlyList<List<Vec2>>> CreateMultiPassOffsetGroups(
+        List<Vec2> boundaryPoints, double offsetDistance, int passes, OffsetJoinType joinType = OffsetJoinType.Round)
+    {
+        var levels = new List<IReadOnlyList<List<Vec2>>>();
+        var frontier = new List<List<Vec2>> { boundaryPoints };
+        for (int pass = 0; pass < passes && frontier.Count > 0; pass++)
+        {
+            var next = new List<List<Vec2>>();
+            foreach (var region in frontier)
+                next.AddRange(CreateInwardOffsets(region, offsetDistance, joinType));
+            if (next.Count == 0) break;
+            levels.Add(next);
+            frontier = next;
+        }
+        return levels;
+    }
+
+    /// <summary>
     /// Calculate headings for each point in the polygon based on adjacent points.
     /// </summary>
     /// <param name="points">Polygon points</param>
