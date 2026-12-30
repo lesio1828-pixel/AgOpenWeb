@@ -424,6 +424,34 @@ public class GeoJsonFieldServiceTests
         Assert.That(fieldService.FieldExists(_tempDir), Is.True);
     }
 
+    [Test]
+    public void SaveAndLoad_WithAdditionalOuterBoundaryParts_RoundTrip()
+    {
+        var field = CreateTestField();
+        field.Boundary = new Boundary
+        {
+            OuterBoundary = CreateSquarePolygon(0, 0, 100),
+            AdditionalOuterBoundaries = new List<BoundaryPolygon>
+            {
+                CreateSquarePolygon(300, 0, 75),
+                CreateSquarePolygon(500, 100, 50),
+            }
+        };
+
+        GeoJsonFieldService.Save(field, tracks: null);
+        string json = File.ReadAllText(Path.Combine(_tempDir, "field.geojson"));
+        var (loaded, _) = GeoJsonFieldService.Load(_tempDir);
+
+        Assert.That(json, Does.Contain("outer-boundary-part"));
+        Assert.That(loaded.Boundary, Is.Not.Null);
+        Assert.That(loaded.Boundary!.AdditionalOuterBoundaries, Has.Count.EqualTo(2));
+        Assert.That(loaded.Boundary.AdditionalOuterBoundaries[0].Points, Has.Count.EqualTo(4));
+        Assert.That(loaded.Boundary.AdditionalOuterBoundaries[0].Points[0].Easting,
+            Is.EqualTo(300).Within(0.001));
+        Assert.That(loaded.Boundary.AdditionalOuterBoundaries[1].Points[0].Northing,
+            Is.EqualTo(100).Within(0.001));
+    }
+
     // ---------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------
