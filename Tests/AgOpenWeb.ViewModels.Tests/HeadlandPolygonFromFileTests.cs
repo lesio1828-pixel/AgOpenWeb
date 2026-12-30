@@ -97,6 +97,35 @@ public class HeadlandPolygonFromFileTests
     private static double West(IReadOnlyList<Vec3> line) => line.Min(p => p.Easting);
 
     [Test]
+    public async Task Opening_a_field_loads_every_independent_headland_ring_into_field_state()
+    {
+        var existing = GeoJsonFieldService.LoadHeadlandLine(_dir);
+        var secondRing = new List<Vec3>
+        {
+            new(300, 300, 0), new(340, 300, 0),
+            new(340, 340, 0), new(300, 340, 0), new(300, 300, 0),
+        };
+        existing.Tracks.Add(new HeadlandPath
+        {
+            Name = "Headland 2",
+            MoveDistance = 20,
+            TrackPoints = secondRing,
+        });
+        GeoJsonFieldService.SaveHeadlandLine(_dir, existing);
+
+        var vm = await OpenAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.CurrentHeadlandLines, Has.Count.EqualTo(2));
+            Assert.That(vm.State.Field.HeadlandLines, Has.Count.EqualTo(2));
+            Assert.That(vm.CurrentHeadlandLines[0][0].Easting, Is.EqualTo(20).Within(0.01));
+            Assert.That(vm.CurrentHeadlandLines[1][0].Easting, Is.EqualTo(300).Within(0.01));
+            Assert.That(vm.HasHeadland, Is.True);
+        });
+    }
+
+    [Test]
     public async Task Clearing_the_primary_legacy_ring_keeps_other_independent_rings()
     {
         var vm = await OpenAsync();
