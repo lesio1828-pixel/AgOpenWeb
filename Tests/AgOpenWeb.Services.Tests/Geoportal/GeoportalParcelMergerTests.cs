@@ -37,12 +37,16 @@ public sealed class GeoportalParcelMergerTests
     }
 
     [Test]
-    public void MergeAdjacentParcels_RejectsInteriorHoles()
+    public void MergeAdjacentParcels_PreservesInteriorHolesForNetAreaCalculation()
     {
         const string polygonWithHole =
             "POLYGON((0 0,10 0,10 10,0 10,0 0),(2 2,8 2,8 8,2 8,2 2))";
 
-        Assert.Throws<InvalidOperationException>(() =>
-            GeoportalParcelMerger.MergeAdjacentParcels([polygonWithHole]));
+        var mergedWkt = GeoportalParcelMerger.MergeAdjacentParcels([polygonWithHole]);
+        var merged = new WKTReader().Read(mergedWkt);
+
+        Assert.That(merged, Is.TypeOf<Polygon>());
+        Assert.That(((Polygon)merged).NumInteriorRings, Is.EqualTo(1));
+        Assert.That(merged.Area, Is.EqualTo(64).Within(0.000001));
     }
 }
