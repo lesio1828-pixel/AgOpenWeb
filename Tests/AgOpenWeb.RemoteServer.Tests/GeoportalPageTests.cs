@@ -52,6 +52,46 @@ public sealed class GeoportalPageTests
         Assert.That(host, Does.Contain("/api/geoportal/aggregate"));
     }
 
+    [Test]
+    public void Transfer_rechecks_selection_before_writing_to_agrochem()
+    {
+        var js = File.ReadAllText(Path.Combine(WwwRoot(), "js", "magnum.js"));
+        var transfer = js.Split("geoTransfer?.addEventListener('click'", 2)[1]
+            .Split("close.addEventListener", 2)[0];
+
+        var finalSelectionCheck = transfer.LastIndexOf("if (!sameGeoportalSelection(ids))", StringComparison.Ordinal);
+        var parcelWrite = transfer.IndexOf("getElementById('ag-parcels').value = ids.join(', ')", StringComparison.Ordinal);
+        var fieldWrite = transfer.IndexOf("getElementById('ag-field').value = generatedName", StringComparison.Ordinal);
+        Assert.That(finalSelectionCheck, Is.GreaterThanOrEqualTo(0));
+        Assert.That(parcelWrite, Is.GreaterThan(finalSelectionCheck));
+        Assert.That(fieldWrite, Is.GreaterThan(finalSelectionCheck));
+    }
+
+    [Test]
+    public void Transfer_preserves_manual_area_and_uses_geometry_only_when_not_edited()
+    {
+        var js = File.ReadAllText(Path.Combine(WwwRoot(), "js", "magnum.js"));
+        var transfer = js.Split("geoTransfer?.addEventListener('click'", 2)[1]
+            .Split("close.addEventListener", 2)[0];
+
+        Assert.That(transfer, Does.Contain("if (measuredArea != null && !agAreaWasEdited)"));
+        Assert.That(transfer, Does.Contain("else if (agAreaWasEdited)"));
+        Assert.That(transfer, Does.Contain("Zachowano ręcznie wpisaną powierzchnię"));
+        Assert.That(transfer, Does.Contain("agAreaMeasurementMethod = 'GEOportal'"));
+    }
+
+    [Test]
+    public void Geometry_area_sums_disconnected_components_and_subtracts_holes()
+    {
+        var js = File.ReadAllText(Path.Combine(WwwRoot(), "js", "magnum.js"));
+        var area = js.Split("function geoportalGeometryAreaHa(wkt)", 2)[1]
+            .Split("const agAreaInput", 2)[0];
+
+        Assert.That(area, Does.Contain("splitGeoportalPolygonComponents(wkt)"));
+        Assert.That(area, Does.Contain("total += Math.max(0, rings[0] - rings.slice(1).reduce"));
+        Assert.That(area, Does.Contain("return Number.isFinite(total) && total > 0 ? total : null"));
+    }
+
     private static string WwwRoot() =>
         Path.Combine(RepoRoot(), "Shared", "AgOpenWeb.RemoteServer", "wwwroot");
 
