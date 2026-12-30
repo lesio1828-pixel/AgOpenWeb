@@ -77,9 +77,15 @@ public class HeadlandBuildResult
     public bool Success { get; set; }
 
     /// <summary>
-    /// The outer headland line points (with headings)
+    /// The primary outer headland line points (with headings), retained for compatibility.
     /// </summary>
     public List<Vec3>? OuterHeadlandLine { get; set; }
+
+    /// <summary>
+    /// Independent headland lines for every disjoint outer field part.
+    /// The first item corresponds to the primary outer boundary.
+    /// </summary>
+    public List<List<Vec3>>? OuterHeadlandLines { get; set; }
 
     /// <summary>
     /// Headland lines for inner boundaries (islands) - outward offset
