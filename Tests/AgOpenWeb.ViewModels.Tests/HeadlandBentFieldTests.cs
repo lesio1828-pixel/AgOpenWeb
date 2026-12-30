@@ -96,6 +96,36 @@ public class HeadlandBentFieldTests
     }
 
     [Test]
+    public void Whole_boundary_headland_keeps_both_rings_when_a_narrow_neck_collapses()
+    {
+        // Two 40 x 40 lobes joined by a 20 x 10 neck. A 6 m inward offset
+        // closes the neck and must leave two independent headland rings.
+        var field = Ring(
+            (0, 0), (40, 0), (40, 15), (60, 15),
+            (60, 0), (100, 0), (100, 40), (60, 40),
+            (60, 25), (40, 25), (40, 40), (0, 40));
+        var vm = VmWith(field);
+
+        vm.RemoteCreateHeadlandWholeBoundary(6);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(vm.CurrentHeadlandLines, Has.Count.EqualTo(2),
+                "both disconnected regions must be saved as headland rings");
+            Assert.That(vm.State.Field.HeadlandLines, Has.Count.EqualTo(2),
+                "FieldState must retain both rings, not just the legacy primary");
+            Assert.That(vm.HasHeadland, Is.True);
+            Assert.That(vm.State.Field.HasHeadland, Is.True);
+            foreach (var ring in vm.CurrentHeadlandLines)
+            {
+                Assert.That(ring, Has.Count.GreaterThanOrEqualTo(4));
+                Assert.That(ring[0].Easting, Is.EqualTo(ring[^1].Easting).Within(0.001));
+                Assert.That(ring[0].Northing, Is.EqualTo(ring[^1].Northing).Within(0.001));
+            }
+        });
+    }
+
+    [Test]
     public void The_interior_point_of_an_L_is_deep_inside_it_where_the_vertex_average_is_not()
     {
         var ring = LField().OuterBoundary!.Points;
