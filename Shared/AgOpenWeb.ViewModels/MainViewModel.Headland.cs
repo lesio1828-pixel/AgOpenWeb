@@ -103,7 +103,12 @@ public partial class MainViewModel
                 HeadlandDistance,
                 joinType);
             if (offset is { Count: >= 3 })
-                rings.Add(offset.Select(point => new Vec3(point.Easting, point.Northing, 0)).ToList());
+            {
+                var ring = offset.Select(point => new Vec3(point.Easting, point.Northing, 0)).ToList();
+                if (ring[0].Easting != ring[^1].Easting || ring[0].Northing != ring[^1].Northing)
+                    ring.Add(new Vec3(ring[0].Easting, ring[0].Northing, ring[0].Heading));
+                rings.Add(ring);
+            }
         }
 
         CurrentHeadlandLines = rings;
