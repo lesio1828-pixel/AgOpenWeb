@@ -3374,18 +3374,18 @@ public partial class MainViewModel : ObservableObject
 
     private void CenterMapOnBoundary(Boundary boundary)
     {
-        if (boundary.OuterBoundary?.Points == null || boundary.OuterBoundary.Points.Count == 0)
+        var points = new List<BoundaryPoint>();
+        if (boundary.OuterBoundary is { IsValid: true } outer)
+            points.AddRange(outer.Points);
+        foreach (var part in boundary.AdditionalOuterBoundaries)
+            if (part.IsValid)
+                points.AddRange(part.Points);
+        if (points.Count == 0)
             return;
 
-        double sumE = 0, sumN = 0;
-        foreach (var point in boundary.OuterBoundary.Points)
-        {
-            sumE += point.Easting;
-            sumN += point.Northing;
-        }
-        double centerE = sumE / boundary.OuterBoundary.Points.Count;
-        double centerN = sumN / boundary.OuterBoundary.Points.Count;
-        _mapService.PanTo(centerE, centerN);
+        double minE = points.Min(p => p.Easting), maxE = points.Max(p => p.Easting);
+        double minN = points.Min(p => p.Northing), maxN = points.Max(p => p.Northing);
+        _mapService.PanTo((minE + maxE) / 2.0, (minN + maxN) / 2.0);
     }
 
     /// <summary>
@@ -3946,6 +3946,22 @@ public partial class MainViewModel : ObservableObject
                     wgs84Points.Add((wgs84.Latitude, wgs84.Longitude));
                 }
                 BoundaryMapExistingPolygons.Add(wgs84Points);
+            }
+
+            // Add every additional disjoint outer part as another selectable map polygon.
+            foreach (var outerPart in State.Field.CurrentBoundary.AdditionalOuterBoundaries)
+            {
+                if (outerPart.Points.Count >= 3)
+                {
+                    var wgs84Points = new List<(double Latitude, double Longitude)>();
+                    foreach (var pt in outerPart.Points)
+                    {
+                        var geoCoord = new GeoCoord(pt.Northing, pt.Easting);
+                        var wgs84 = localPlane.ConvertGeoCoordToWgs84(geoCoord);
+                        wgs84Points.Add((wgs84.Latitude, wgs84.Longitude));
+                    }
+                    BoundaryMapExistingPolygons.Add(wgs84Points);
+                }
             }
 
             // Add inner boundaries
