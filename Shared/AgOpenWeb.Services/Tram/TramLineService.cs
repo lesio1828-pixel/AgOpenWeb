@@ -248,8 +248,8 @@ public class TramLineService(
     /// </summary>
     public void GenerateConcentricTramLanes(double tramWidthOverride = 0)
     {
-        var fence = _boundaryFence;
-        if (fence == null || fence.Count < 3)
+        var fences = _boundaryFences.Where(f => f.Count >= 3).ToList();
+        if (fences.Count == 0)
             return;
 
         var config = configStore;
@@ -259,23 +259,25 @@ public class TramLineService(
 
         var lines = new List<List<Vec2>>();
 
-        // Cap iterations so a misconfigured tiny tram width can't spin; inward
-        // offsetting converges to the field's medial axis well before this.
+        // Offset every disjoint outer polygon independently. A consumed or narrow
+        // parcel must not stop generation for the remaining parcels.
         const int maxPasses = 500;
-        for (int k = 1; k <= maxPasses; k++)
+        foreach (var fence in fences)
         {
-            double laneCenter = tramWidth * k;
+            for (int k = 1; k <= maxPasses; k++)
+            {
+                double laneCenter = tramWidth * k;
 
-            var outer = offsetService.GenerateClipperOffsetPublic(fence, laneCenter - halfWheelTrack);
-            var inner = offsetService.GenerateClipperOffsetPublic(fence, laneCenter + halfWheelTrack);
+                var outer = offsetService.GenerateClipperOffsetPublic(fence, laneCenter - halfWheelTrack);
+                var inner = offsetService.GenerateClipperOffsetPublic(fence, laneCenter + halfWheelTrack);
 
-            bool anyThisPass = false;
-            if (outer.Count > 2) { outer.Add(outer[0]); lines.Add(outer); anyThisPass = true; }
-            if (inner.Count > 2) { inner.Add(inner[0]); lines.Add(inner); anyThisPass = true; }
+                bool anyThisPass = false;
+                if (outer.Count > 2) { outer.Add(outer[0]); lines.Add(outer); anyThisPass = true; }
+                if (inner.Count > 2) { inner.Add(inner[0]); lines.Add(inner); anyThisPass = true; }
 
-            // Once an inward pass yields nothing the field interior is consumed.
-            if (!anyThisPass)
-                break;
+                if (!anyThisPass)
+                    break;
+            }
         }
         _parallelTramLines = lines;
 
