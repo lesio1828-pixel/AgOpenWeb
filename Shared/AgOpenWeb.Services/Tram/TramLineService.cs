@@ -37,11 +37,14 @@ public class TramLineService(
     // field's tram lines end there, where the sprayer meets the headland tram line, not on at the
     // fence across the headland lane (#1262). Null without a boundary tram system.
     private List<Vec3>? _headlandTramEdge;
+    private List<List<Vec3>> _headlandTramEdges = new();
 
     // What the field's tram lines are clipped to: the headland tram line's inner track, else the fence.
-    private List<List<Vec3>> TramLineClips => _headlandTramEdge is { Count: >= 3 }
-        ? new List<List<Vec3>> { _headlandTramEdge }
-        : _boundaryFences;
+    private List<List<Vec3>> TramLineClips => _headlandTramEdges.Count > 0
+        ? _headlandTramEdges
+        : _headlandTramEdge is { Count: >= 3 }
+            ? new List<List<Vec3>> { _headlandTramEdge }
+            : _boundaryFences;
 
     private bool _isLeftManualOn;
     private bool _isRightManualOn;
@@ -95,6 +98,7 @@ public class TramLineService(
             .ToList() ?? new List<List<Vec3>>();
         _boundaryFence = _boundaryFences.FirstOrDefault();
         _headlandTramEdge = null;
+        _headlandTramEdges = new();
     }
 
     private static List<List<Vec2>> OffsetTrackLaterallySegmentedAll(
@@ -115,61 +119,78 @@ public class TramLineService(
         Models.Tram.TramSystemMode mode = Models.Tram.TramSystemMode.Edge,
         double tramWidthOverride = 0)
     {
-        if (fenceLine == null || fenceLine.Count < 3)
-            return;
+        GenerateBoundaryTramTracks(
+            fenceLine == null ? Array.Empty<IReadOnlyList<Vec3>>() : new[] { fenceLine },
+            passCount, mode, tramWidthOverride);
+    }
+
+    /// <summary>
+    /// Generate boundary tram tracks independently for every disjoint field part.
+    /// </summary>
+    public void GenerateBoundaryTramTracks(IReadOnlyList<IReadOnlyList<Vec3>> fenceLines, int passCount = 1,
+        Models.Tram.TramSystemMode mode = Models.Tram.TramSystemMode.Edge,
+        double tramWidthOverride = 0)
+    {
+        var validFences = fenceLines?.Where(f => f != null && f.Count >= 3).ToList()
+            ?? new List<IReadOnlyList<Vec3>>();
+        if (validFences.Count == 0) return;
 
         var config = configStore;
         double tramWidth = tramWidthOverride > 0 ? tramWidthOverride : config.Tram.TramWidth;
         double halfWheelTrack = config.Vehicle.TrackWidth / 2.0;
-
-        // Ensure fence line is closed (last point = first point)
-        var fenceLineList = fenceLine.ToList();
-        double closeDist = Math.Pow(fenceLineList[0].Easting - fenceLineList[^1].Easting, 2) +
-                           Math.Pow(fenceLineList[0].Northing - fenceLineList[^1].Northing, 2);
-        if (closeDist > 1.0)
-            fenceLineList.Add(fenceLineList[0]);
-
         if (passCount < 1) passCount = 1;
-        var extraLines = new List<List<Vec2>>(_boundaryExtraLines);
 
-        for (int pass = 0; pass < passCount; pass++)
+        var extraLines = new List<List<Vec2>>();
+        var headlandEdges = new List<List<Vec3>>();
+        var primaryOuter = new List<Vec2>();
+        var primaryInner = new List<Vec2>();
+
+        foreach (var fence in validFences)
         {
-            // Track mode: vehicle center at boundary, wheels straddle it
-            // Edge mode: pass center at tramWidth/2 + tramWidth*pass
-            double passCenter = mode == Models.Tram.TramSystemMode.TrackLine
-                ? tramWidth * pass
-                : tramWidth * 0.5 + tramWidth * pass;
+            var ring = fence.ToList();
+            double closeDist = Math.Pow(ring[0].Easting - ring[^1].Easting, 2) +
+                               Math.Pow(ring[0].Northing - ring[^1].Northing, 2);
+            if (closeDist > 1.0) ring.Add(ring[0]);
 
-            double outerOffset = passCenter - halfWheelTrack;
-            double innerOffset = passCenter + halfWheelTrack;
-
-            // If outer offset is at or outside boundary, use boundary polygon directly
-            var outerPoints = outerOffset > 0.1
-                ? offsetService.GenerateClipperOffsetPublic(fenceLineList, outerOffset)
-                : fenceLineList.Select(p => new Vec2(p.Easting, p.Northing)).ToList();
-            if (outerPoints.Count > 2)
-                outerPoints.Add(outerPoints[0]);
-
-            var innerPoints = offsetService.GenerateClipperOffsetPublic(fenceLineList, innerOffset);
-            if (innerPoints.Count > 2)
-                innerPoints.Add(innerPoints[0]);
-            if (pass == passCount - 1 && innerPoints.Count > 3)
-                _headlandTramEdge = innerPoints.Select(p => new Vec3(p.Easting, p.Northing, 0)).ToList();
-
-            if (pass == 0)
+            List<Vec2> lastInner = new();
+            for (int pass = 0; pass < passCount; pass++)
             {
-                _outerBoundaryTrack = outerPoints;
-                _innerBoundaryTrack = innerPoints;
+                double passCenter = mode == Models.Tram.TramSystemMode.TrackLine
+                    ? tramWidth * pass
+                    : tramWidth * 0.5 + tramWidth * pass;
+                double outerOffset = passCenter - halfWheelTrack;
+                double innerOffset = passCenter + halfWheelTrack;
+
+                var outer = outerOffset > 0.1
+                    ? offsetService.GenerateClipperOffsetPublic(ring, outerOffset)
+                    : ring.Select(p => new Vec2(p.Easting, p.Northing)).ToList();
+                if (outer.Count > 2) outer.Add(outer[0]);
+
+                var inner = offsetService.GenerateClipperOffsetPublic(ring, innerOffset);
+                if (inner.Count > 2) inner.Add(inner[0]);
+                lastInner = inner;
+
+                if (pass == 0 && primaryOuter.Count == 0)
+                {
+                    primaryOuter = outer;
+                    primaryInner = inner;
+                }
+                else
+                {
+                    if (outer.Count > 1) extraLines.Add(outer);
+                    if (inner.Count > 1) extraLines.Add(inner);
+                }
             }
-            else
-            {
-                // Extra boundary passes separate from track parallel lines
-                if (outerPoints.Count > 1) extraLines.Add(outerPoints);
-                if (innerPoints.Count > 1) extraLines.Add(innerPoints);
-            }
+
+            if (lastInner.Count > 3)
+                headlandEdges.Add(lastInner.Select(p => new Vec3(p.Easting, p.Northing, 0)).ToList());
         }
-        _boundaryExtraLines = extraLines;
 
+        _outerBoundaryTrack = primaryOuter;
+        _innerBoundaryTrack = primaryInner;
+        _boundaryExtraLines = extraLines;
+        _headlandTramEdges = headlandEdges;
+        _headlandTramEdge = headlandEdges.FirstOrDefault();
         TramLinesUpdated?.Invoke(this, EventArgs.Empty);
     }
 
@@ -820,6 +841,7 @@ public class TramLineService(
         _parallelTramLines = new List<List<Vec2>>();
         _boundaryExtraLines = new List<List<Vec2>>();
         _headlandTramEdge = null;
+        _headlandTramEdges = new();
         _isLeftManualOn = false;
         _isRightManualOn = false;
 
