@@ -7,7 +7,7 @@ on:
       - feature/winforms-port-latest-upstream
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -65,6 +65,34 @@ jobs:
             "$apksigner" verify --verbose --print-certs "$apk"
             unzip -t "$apk" >/dev/null
           done
+
+
+      - name: Prepare signed APK for GitHub Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          mapfile -t apks < <(find publish/android -type f -name '*.apk')
+          if [[ ${#apks[@]} -eq 0 ]]; then
+            echo "::error::No APK was produced for release"
+            exit 1
+          fi
+          cp "${apks[0]}" release/AgOpenWeb-Android-signed.apk
+
+      - name: Publish signed APK to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-test-latest
+          target_commitish: ${{ github.sha }}
+          name: AgOpenWeb Android — najnowsza wersja testowa
+          body: |
+            Podpisany pakiet APK do testów Android.
+            Build: ${{ github.sha }}
+            To wydanie jest aktualizowane przy kolejnych kompilacjach gałęzi feature/winforms-port-latest-upstream.
+          prerelease: true
+          make_latest: false
+          files: release/AgOpenWeb-Android-signed.apk
+          fail_on_unmatched_files: true
 
       - name: Upload debug test APK
         uses: actions/upload-artifact@v4
