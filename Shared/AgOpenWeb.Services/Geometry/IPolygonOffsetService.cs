@@ -22,6 +22,18 @@ public interface IPolygonOffsetService
     List<Vec2>? CreateInwardOffset(List<Vec2> boundaryPoints, double offsetDistance, OffsetJoinType joinType = OffsetJoinType.Round);
 
     /// <summary>
+    /// Create all independent inward offset polygons. Implementations that only support a
+    /// single result retain compatibility through this default adapter.
+    /// </summary>
+    IReadOnlyList<List<Vec2>> CreateInwardOffsets(List<Vec2> boundaryPoints, double offsetDistance, OffsetJoinType joinType = OffsetJoinType.Round)
+    {
+        var offset = CreateInwardOffset(boundaryPoints, offsetDistance, joinType);
+        return offset is { Count: >= 3 }
+            ? new[] { offset }
+            : System.Array.Empty<List<Vec2>>();
+    }
+
+    /// <summary>
     /// Create an outward offset polygon from a boundary.
     /// </summary>
     /// <param name="boundaryPoints">Inner boundary points</param>
