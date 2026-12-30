@@ -126,6 +126,7 @@ public static class FeatureRoles
 {
     public const string Metadata = "metadata";
     public const string OuterBoundary = "outer-boundary";
+    public const string OuterBoundaryPart = "outer-boundary-part";
     public const string InnerBoundary = "inner-boundary";
     public const string Headland = "headland";
     public const string Track = "track";
