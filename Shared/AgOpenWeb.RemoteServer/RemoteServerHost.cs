@@ -502,7 +502,7 @@ public sealed class RemoteServerHost
                 }
                 return SimpleWebServer.Response.Text(JsonSerializer.Serialize(new { results }, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
             }
-            catch (Exception ex) when (ex is ArgumentException or JsonException or HttpRequestException or TaskCanceledException)
+            catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException or JsonException or HttpRequestException or TaskCanceledException)
             {
                 var error = new { error = ex is TaskCanceledException ? "Przekroczono czas odpowiedzi ULDK." : ex.Message };
                 return new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore);
