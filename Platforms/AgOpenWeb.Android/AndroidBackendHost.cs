@@ -64,21 +64,33 @@ internal sealed class AndroidBackendHost
         var provider = services.BuildServiceProvider();
         AndroidApp.Services = provider;
 
-        // Load state, build the VM, start + wire the embedded server — the shared,
-        // platform-agnostic sequence (identical on the daemon, the WebView launcher, and iOS).
-        var backend = await AgOpenWeb.RemoteWiring.WebBackend.StartAsync(provider, new AndroidImageryCapture());
-        var remoteServer = backend.Server;
-        var configService = provider.GetRequiredService<IConfigurationService>();
-        var persistentState = provider.GetRequiredService<IPersistentStateService>();
+        try
+        {
+            // Load state, build the VM, start + wire the embedded server — the shared,
+            // platform-agnostic sequence (identical on the daemon, the WebView launcher, and iOS).
+            var backend = await AgOpenWeb.RemoteWiring.WebBackend.StartAsync(provider, new AndroidImageryCapture());
+            var remoteServer = backend.Server;
+            var configService = provider.GetRequiredService<IConfigurationService>();
+            var persistentState = provider.GetRequiredService<IPersistentStateService>();
 
-        _hostLoop = hostLoop;
-        _provider = provider;
-        _remoteServer = remoteServer;
-        _configService = configService;
-        _viewModel = backend.ViewModel;
-        _persistentState = persistentState;
-        IsRunning = true;
-        Console.WriteLine($"[android-backend] started, serving on :{Port}.");
+            _hostLoop = hostLoop;
+            _provider = provider;
+            _remoteServer = remoteServer;
+            _configService = configService;
+            _viewModel = backend.ViewModel;
+            _persistentState = persistentState;
+            IsRunning = true;
+            Console.WriteLine($"[android-backend] started, serving on :{Port}.");
+        }
+        catch
+        {
+            // A failed cold start must not strand the host-loop thread or DI provider.
+            // BackendService can then discard this host and retry on the next service start.
+            try { provider.Dispose(); } catch { /* preserve the original startup exception */ }
+            try { hostLoop.Dispose(); } catch { /* preserve the original startup exception */ }
+            if (ReferenceEquals(AndroidApp.Services, provider)) AndroidApp.Services = null;
+            throw;
+        }
     }
 
     /// <summary>Persist config + state, stop the embedded server, and release everything.
