@@ -53,6 +53,12 @@ namespace AgOpenWeb.Models.Headland
         /// Whether this is a drive-through boundary (hole).
         /// </summary>
         public bool IsDriveThru { get; set; }
+
+        /// <summary>
+        /// Marks this line as an independent outer field part. When no boundary
+        /// is marked, the legacy convention remains: first is outer, rest are holes.
+        /// </summary>
+        public bool IsOuterPart { get; set; }
     }
 
     /// <summary>
