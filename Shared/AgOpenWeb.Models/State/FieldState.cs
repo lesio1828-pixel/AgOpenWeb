@@ -94,6 +94,23 @@ public class FieldState : ObservableObject
     public bool HasActiveTrack => ActiveTrack != null;
 
     // Headlands
+    private List<List<Vec3>> _headlandLines = new();
+    /// <summary>All independent headland rings. The legacy HeadlandLine remains the primary ring.</summary>
+    public IReadOnlyList<List<Vec3>> HeadlandLines => _headlandLines.Count > 0
+        ? _headlandLines
+        : (_headlandLine is { Count: >= 3 } ? new[] { _headlandLine } : System.Array.Empty<List<Vec3>>());
+
+    /// <summary>Replace all headland rings without joining disjoint field parts.</summary>
+    public void SetHeadlandLines(IEnumerable<List<Vec3>>? lines)
+    {
+        _headlandLines = lines?.Where(line => line != null && line.Count >= 3).Select(line => line.ToList()).ToList() ?? new();
+        if (_headlandLines.Count > 0) _headlandLine = _headlandLines[0];
+        else _headlandLine = null;
+        OnPropertyChanged(nameof(HeadlandLine));
+        OnPropertyChanged(nameof(HeadlandLines));
+        OnPropertyChanged(nameof(HasHeadland));
+    }
+
     private List<Vec3>? _headlandLine;
     public List<Vec3>? HeadlandLine
     {
@@ -101,6 +118,8 @@ public class FieldState : ObservableObject
         set
         {
             SetProperty(ref _headlandLine, value);
+            _headlandLines = value is { Count: >= 3 } ? new() { value } : new();
+            OnPropertyChanged(nameof(HeadlandLines));
             OnPropertyChanged(nameof(HasHeadland));
         }
     }
@@ -199,7 +218,7 @@ public class FieldState : ObservableObject
         CurrentBoundary = null;
         Tracks.Clear();
         ActiveTrack = null;
-        HeadlandLine = null;
+        SetHeadlandLines(null);
         HeadlandDistance = 0;
         HeadlandProximityDistance = null;
         HeadlandProximityWarning = false;
