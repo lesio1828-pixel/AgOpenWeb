@@ -33,7 +33,7 @@ jobs:
       - name: Restore
         run: dotnet restore Platforms/AgOpenWeb.Android/AgOpenWeb.Android.csproj
 
-      - name: Build debug test APK
+      - name: Build and sign debug test APK
         shell: bash
         run: |
           set -euo pipefail
@@ -49,7 +49,18 @@ jobs:
             echo "::error::Android apksigner was not found"
             exit 1
           fi
+
+          keystore="$RUNNER_TEMP/agopenweb-debug.keystore"
+          keypass="agopenweb-ci-debug"
+          keytool -genkeypair -noprompt -keystore "$keystore" \
+            -storepass "$keypass" -keypass "$keypass" -alias agopenweb-debug \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=AgOpenWeb CI Debug,O=AgOpenWeb,C=PL"
+
           for apk in "${apks[@]}"; do
+            echo "Signing APK: $apk"
+            "$apksigner" sign --ks "$keystore" --ks-key-alias agopenweb-debug \
+              --ks-pass "pass:$keypass" --key-pass "pass:$keypass" "$apk"
             echo "Verifying signed APK: $apk"
             "$apksigner" verify --verbose --print-certs "$apk"
             unzip -t "$apk" >/dev/null
