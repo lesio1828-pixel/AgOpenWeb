@@ -559,12 +559,37 @@
     const open = value.indexOf('(');
     if (open < 0) return [];
     const kind = value.slice(0, open).trim().toUpperCase();
-    if (kind === 'POLYGON') return [{ wkt: 'POLYGON ' + value.slice(open), rings: [...value.matchAll(/\(([^()]+)\)/g)].length }];
-    if (kind !== 'MULTIPOLYGON') return [];
+    if (kind !== 'POLYGON' && kind !== 'MULTIPOLYGON') return [];
 
-    const body = value.slice(open + 1, value.lastIndexOf(')'));
+    // Reject unbalanced parentheses and any trailing data after the outer geometry.
+    let depth = 0;
+    let geometryClosed = false;
+    for (let i = open; i < value.length; i++) {
+      const ch = value[i];
+      if (ch === '(') {
+        if (geometryClosed) return [];
+        depth++;
+      } else if (ch === ')') {
+        depth--;
+        if (depth < 0) return [];
+        if (depth === 0) {
+          if (geometryClosed || i !== value.length - 1) return [];
+          geometryClosed = true;
+        }
+      }
+    }
+    if (!geometryClosed || depth !== 0) return [];
+
+    if (kind === 'POLYGON') {
+      const polygon = value.slice(open);
+      const rings = [...polygon.matchAll(/\(([^()]+)\)/g)].length;
+      return rings ? [{ wkt: 'POLYGON ' + polygon, rings }] : [];
+    }
+
+    const body = value.slice(open + 1, -1);
     const components = [];
-    let depth = 1, start = -1;
+    depth = 1;
+    let start = -1;
     for (let i = 0; i < body.length; i++) {
       const ch = body[i];
       if (ch === '(') {
@@ -574,10 +599,11 @@
         depth--;
         if (depth === 1 && start >= 0) {
           const polygon = body.slice(start, i + 1);
-          components.push({ wkt: 'POLYGON ' + polygon, rings: [...polygon.matchAll(/\(([^()]+)\)/g)].length });
+          const rings = [...polygon.matchAll(/\(([^()]+)\)/g)].length;
+          if (!rings) return [];
+          components.push({ wkt: 'POLYGON ' + polygon, rings });
           start = -1;
         }
-        if (depth < 1) return [];
       }
     }
     return depth === 1 && components.length ? components : [];
