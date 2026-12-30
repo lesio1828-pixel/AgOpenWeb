@@ -45,7 +45,8 @@ public record SceneDto(
     IReadOnlyList<IReadOnlyList<Vec2Dto>> Boundaries, // outer ring first, then inner holes
     IReadOnlyList<bool> BoundaryInner, // parallel to Boundaries: true = inner/obstacle (drawn yellow)
     IReadOnlyList<TrackDto> Tracks,
-    IReadOnlyList<Vec2Dto>? Headland, // inner headland ring (green line), if any
+    IReadOnlyList<Vec2Dto>? Headland, // primary inner headland ring (legacy compatibility)
+    IReadOnlyList<IReadOnlyList<Vec2Dto>> Headlands, // all independent headland rings, never joined
     IReadOnlyList<Vec2Dto>? GuidanceLine, // the followed offset line (magenta), if guiding
     IReadOnlyList<SectionSpanDto> ToolSections, // section spans (static layout); pose is per-Tick
     IReadOnlyList<Vec2Dto>? UTurnPath, // the planned U-turn arc through the headland (green), if active; or the way to a recorded path being played
