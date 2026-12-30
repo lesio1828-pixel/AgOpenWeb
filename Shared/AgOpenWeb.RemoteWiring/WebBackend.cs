@@ -64,33 +64,44 @@ public sealed class WebBackend
 
         // Start the embedded browser server, then wire its command handler + projectors.
         var server = new AgOpenWeb.RemoteServer.RemoteServerHost();
-        // Browsers arriving and leaving, and why, in the app's log (the bug report dump's logs.txt).
-        if (sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()?.CreateLogger("AgOpenWeb.RemoteServer.Browsers") is { } browserLog)
-            server.BrowserLog = line => Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(browserLog, "{Line}", line);
-        await server.StartAsync(
-            sp.GetRequiredService<ApplicationState>(),
-            sp.GetRequiredService<ICoverageMapService>(),
-            sp.GetRequiredService<ISectionControlService>(),
-            sp.GetRequiredService<IToolPositionService>(),
-            sp.GetRequiredService<ConfigurationStore>(),
-            sp.GetRequiredService<IJobService>(),
-            sp.GetRequiredService<IConfigurationService>(),
-            sp.GetRequiredService<IAutoSteerService>(),
-            sp.GetRequiredService<ISmartWasCalibrationService>(),
-            sp.GetRequiredService<IUdpCommunicationService>(),
-            sp.GetRequiredService<INtripProfileService>(),
-            sp.GetRequiredService<IFieldService>(),
-            sp.GetRequiredService<ISettingsService>(),
-            sp.GetRequiredService<IVehicleProfileService>(),
-            sp.GetRequiredService<IPersistentStateService>(),
-            sp.GetService<INtripClientService>(), magnumTelemetry: sp.GetService<MagnumTelemetryStore>(), agroChemCatalog: sp.GetService<AgroChemLabelCatalog>(), agroChemTreatments: sp.GetService<AgroChemTreatmentStore>(), magnumSerialControl: sp.GetService<IMagnumSerialMonitorControl>()).ConfigureAwait(false);
+        try
+        {
+            // Browsers arriving and leaving, and why, in the app's log (the bug report dump's logs.txt).
+            if (sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()?.CreateLogger("AgOpenWeb.RemoteServer.Browsers") is { } browserLog)
+                server.BrowserLog = line => Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(browserLog, "{Line}", line);
+            await server.StartAsync(
+                sp.GetRequiredService<ApplicationState>(),
+                sp.GetRequiredService<ICoverageMapService>(),
+                sp.GetRequiredService<ISectionControlService>(),
+                sp.GetRequiredService<IToolPositionService>(),
+                sp.GetRequiredService<ConfigurationStore>(),
+                sp.GetRequiredService<IJobService>(),
+                sp.GetRequiredService<IConfigurationService>(),
+                sp.GetRequiredService<IAutoSteerService>(),
+                sp.GetRequiredService<ISmartWasCalibrationService>(),
+                sp.GetRequiredService<IUdpCommunicationService>(),
+                sp.GetRequiredService<INtripProfileService>(),
+                sp.GetRequiredService<IFieldService>(),
+                sp.GetRequiredService<ISettingsService>(),
+                sp.GetRequiredService<IVehicleProfileService>(),
+                sp.GetRequiredService<IPersistentStateService>(),
+                sp.GetService<INtripClientService>(), magnumTelemetry: sp.GetService<MagnumTelemetryStore>(), agroChemCatalog: sp.GetService<AgroChemLabelCatalog>(), agroChemTreatments: sp.GetService<AgroChemTreatmentStore>(), magnumSerialControl: sp.GetService<IMagnumSerialMonitorControl>()).ConfigureAwait(false);
 
-        // Wire on the host loop so the command handler runs serialized with the render-pull /
-        // status timers, exactly as the Avalonia UI thread did in the old windowed build.
-        sp.GetRequiredService<IUiDispatcher>().Post(() =>
-            RemoteServerWiring.Wire(server, vm, sp, configService, imageryCapture));
+            // Wire on the host loop so the command handler runs serialized with the render-pull /
+            // status timers, exactly as the Avalonia UI thread did in the old windowed build.
+            sp.GetRequiredService<IUiDispatcher>().Post(() =>
+                RemoteServerWiring.Wire(server, vm, sp, configService, imageryCapture));
 
-        return new WebBackend { Server = server, ViewModel = vm };
+            return new WebBackend { Server = server, ViewModel = vm };
+        }
+        catch
+        {
+            // StartServices has completed before the server is bound. If binding or wiring
+            // fails, stop every loop started for this VM before the platform disposes its provider.
+            try { StopServices(sp, vm); } catch { /* preserve the startup exception */ }
+            try { await server.StopAsync().ConfigureAwait(false); } catch { /* preserve the startup exception */ }
+            throw;
+        }
     }
 
     /// <summary>
@@ -128,15 +139,42 @@ public sealed class WebBackend
     /// Stopped in reverse by <see cref="StopServices"/>.</summary>
     public static void StartServices(IServiceProvider sp, MainViewModel vm)
     {
-        sp.GetRequiredService<IBatteryService>().Start();
-        sp.GetRequiredService<IAutoSteerService>().Start(); // Enable zero-copy GPS pipeline
-        sp.GetRequiredService<IGpsPipelineService>().Start(); // the background GPS processing pipeline
-        sp.GetService<ISteerMachineLoopService>()?.Start(); // the 100 Hz control loop (#313)
-        // Chart data collection from the start, so a chart opened mid-session shows recent
-        // history (rolling buffers of a few hundred points).
-        sp.GetRequiredService<IChartDataService>().Start();
-        sp.GetRequiredService<RenderPose>().Start(); // the map's pose between fixes, as the view model's start began
-        vm.Start(sp.GetRequiredService<IUdpCommunicationService>().StartAsync());
+        bool batteryStarted = false, autoSteerStarted = false, gpsPipelineStarted = false;
+        bool controlLoopStarted = false, chartStarted = false, renderPoseStarted = false;
+        try
+        {
+            sp.GetRequiredService<IBatteryService>().Start();
+            batteryStarted = true;
+            sp.GetRequiredService<IAutoSteerService>().Start(); // Enable zero-copy GPS pipeline
+            autoSteerStarted = true;
+            sp.GetRequiredService<IGpsPipelineService>().Start(); // the background GPS processing pipeline
+            gpsPipelineStarted = true;
+            if (sp.GetService<ISteerMachineLoopService>() is { } controlLoop)
+            {
+                controlLoop.Start(); // the 100 Hz control loop (#313)
+                controlLoopStarted = true;
+            }
+            // Chart data collection from the start, so a chart opened mid-session shows recent
+            // history (rolling buffers of a few hundred points).
+            sp.GetRequiredService<IChartDataService>().Start();
+            chartStarted = true;
+            sp.GetRequiredService<RenderPose>().Start(); // the map's pose between fixes, as the view model's start began
+            renderPoseStarted = true;
+            vm.Start(sp.GetRequiredService<IUdpCommunicationService>().StartAsync());
+        }
+        catch
+        {
+            // A service may fail after earlier services have started. Roll those back in reverse
+            // order; the VM's cancellation token also ends its hello/status background loops.
+            try { vm.StopBackgroundLoops(); } catch { }
+            if (renderPoseStarted) try { sp.GetRequiredService<RenderPose>().Stop(); } catch { }
+            if (chartStarted) try { sp.GetRequiredService<IChartDataService>().Stop(); } catch { }
+            if (controlLoopStarted) try { sp.GetService<ISteerMachineLoopService>()?.Stop(); } catch { }
+            if (gpsPipelineStarted) try { sp.GetRequiredService<IGpsPipelineService>().Stop(); } catch { }
+            if (autoSteerStarted) try { sp.GetRequiredService<IAutoSteerService>().Stop(); } catch { }
+            if (batteryStarted) try { sp.GetRequiredService<IBatteryService>().Stop(); } catch { }
+            throw;
+        }
     }
 
     /// <summary>
