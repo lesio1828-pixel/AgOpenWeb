@@ -33,38 +33,46 @@ public partial class MainViewModel
     /// use its offset points directly. Otherwise, concatenate all segment offset points
     /// and check if they form a loop.
     /// </summary>
+    private static IEnumerable<Models.BoundaryPolygon> GetOuterBoundaryParts(Models.Boundary? boundary)
+    {
+        if (boundary?.OuterBoundary is { IsValid: true } primary)
+            yield return primary;
+
+        if (boundary?.AdditionalOuterBoundaries == null)
+            yield break;
+
+        foreach (var part in boundary.AdditionalOuterBoundaries)
+            if (part is { IsValid: true })
+                yield return part;
+    }
+
+    private static List<Vec3> CreateClosedHeadlandRing(Models.BoundaryPolygon boundary)
+    {
+        var points = boundary.Points
+            .Select(point => new Vec3(point.Easting, point.Northing, point.Heading))
+            .ToList();
+        if (points.Count >= 3 &&
+            (points[0].Easting != points[^1].Easting || points[0].Northing != points[^1].Northing))
+            points.Add(new Vec3(points[0].Easting, points[0].Northing, points[0].Heading));
+        return points;
+    }
+
     public void BuildHeadlandFromSegments()
     {
         if (HeadlandSegments.Count == 0)
         {
-            // Default: headland = boundary
-            var boundary = State.Field.CurrentBoundary?.OuterBoundary;
-            if (boundary?.Points != null && boundary.Points.Count >= 3)
-            {
-                var bndPoints = new List<Vec3>();
-                foreach (var pt in boundary.Points)
-                    bndPoints.Add(new Vec3(pt.Easting, pt.Northing, pt.Heading));
-                bndPoints.Add(new Vec3(boundary.Points[0].Easting, boundary.Points[0].Northing, boundary.Points[0].Heading));
+            // With no edited segments, preserve every independent outer field part.
+            var boundary = State.Field.CurrentBoundary;
+            var rings = GetOuterBoundaryParts(boundary)
+                .Select(CreateClosedHeadlandRing)
+                .Where(line => line.Count >= 3)
+                .ToList();
 
-                State.Field.HeadlandLine = bndPoints;
-                CurrentHeadlandLine = bndPoints;
-                State.Field.HeadlandLine = bndPoints;
-                HasHeadland = true;
-                IsHeadlandOn = true;
-                _mapService.SetHeadlandLine(bndPoints);
-                _mapService.SetHeadlandVisible(true);
-            }
-            else
-            {
-                HasHeadland = false;
-                IsHeadlandOn = false;
-                State.Field.HeadlandLine = null;
-                CurrentHeadlandLine = null;
-                State.Field.HeadlandLine = null;
-                _mapService.SetHeadlandVisible(false);
-            }
+            CurrentHeadlandLines = rings;
+            HasHeadland = rings.Count > 0;
+            IsHeadlandOn = rings.Count > 0;
+            _mapService.SetHeadlandVisible(rings.Count > 0);
             OnPropertyChanged(nameof(HeadlandStatusText));
-            OnPropertyChanged(nameof(CurrentHeadlandLineForPreview));
             return;
         }
 
@@ -78,14 +86,30 @@ public partial class MainViewModel
 
         var (headland, cutsApplied) = Services.Headland.HeadlandSegmentBuilder.Build(HeadlandSegments, bnd, _logger);
 
-        // Apply headland
-        State.Field.HeadlandLine = headland;
-        CurrentHeadlandLine = headland;
-        State.Field.HeadlandLine = headland;
-        HasHeadland = true;
-        IsHeadlandOn = true;
-        _mapService.SetHeadlandLine(headland);
-        _mapService.SetHeadlandVisible(true);
+        // Segment editing currently applies to the primary boundary. Generate independent
+        // inward-offset rings for every additional outer part instead of omitting them.
+        var rings = new List<List<Vec3>>();
+        if (headland is { Count: >= 3 })
+            rings.Add(headland);
+
+        var extraParts = GetOuterBoundaryParts(State.Field.CurrentBoundary).Skip(1);
+        var joinType = IsHeadlandCurveMode
+            ? Services.Geometry.OffsetJoinType.Round
+            : Services.Geometry.OffsetJoinType.Miter;
+        foreach (var part in extraParts)
+        {
+            var offset = _headlandBuilderService.PreviewHeadland(
+                part.Points.Select(point => new Models.Base.Vec2(point.Easting, point.Northing)).ToList(),
+                HeadlandDistance,
+                joinType);
+            if (offset is { Count: >= 3 })
+                rings.Add(offset.Select(point => new Vec3(point.Easting, point.Northing, 0)).ToList());
+        }
+
+        CurrentHeadlandLines = rings;
+        HasHeadland = rings.Count > 0;
+        IsHeadlandOn = rings.Count > 0;
+        _mapService.SetHeadlandVisible(rings.Count > 0);
 
         OnPropertyChanged(nameof(HeadlandStatusText));
         OnPropertyChanged(nameof(CurrentHeadlandLineForPreview));
