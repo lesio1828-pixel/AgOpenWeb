@@ -582,6 +582,22 @@
     e.stopPropagation();
     if (!canHideAgrochemDuringSpray()) return;
     endMapTap(); modules.hidden = true; panel.hidden = true; agroPanel.hidden = true; geoPanel.hidden = false; window.setGeoportalMapVisible?.(true);
+    // With no field loaded, the scene has no geographic origin. Seed the map
+    // from the device location so the aerial layer has valid coordinates.
+    if ((!Number.isFinite(originLat) || !Number.isFinite(originLon) || (originLat === 0 && originLon === 0))
+        && navigator.geolocation && typeof window.geoportalCenterAt === 'function') {
+      geoStatus.textContent = 'Ustalanie położenia mapy z GPS urządzenia…';
+      navigator.geolocation.getCurrentPosition(position => {
+        const { latitude, longitude } = position.coords;
+        if (window.geoportalCenterAt(latitude, longitude)) {
+          geoStatus.textContent = 'Mapa ustawiona według lokalizacji urządzenia. Dotknij działki, aby ją wybrać.';
+        }
+      }, error => {
+        geoStatus.textContent = error.code === 1
+          ? 'Brak zgody na lokalizację urządzenia. Zezwól przeglądarce na dostęp do lokalizacji, aby wyświetlić mapę bez wczytanego pola.'
+          : 'Nie udało się ustalić położenia mapy. Sprawdź GPS urządzenia lub wczytaj pole.';
+      }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
+    }
   });
   document.getElementById('geoportal-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); endMapTap(); geoPanel.hidden = true; window.setGeoportalMapVisible?.(false); });
   geoResults?.addEventListener('change', updateGeoActions);
