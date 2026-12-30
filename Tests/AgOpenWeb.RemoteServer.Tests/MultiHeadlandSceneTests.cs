@@ -60,6 +60,21 @@ public class MultiHeadlandSceneTests
     }
 
     [Test]
+    public void BuildScene_projects_legacy_single_headland_as_one_ring()
+    {
+        var (projector, state) = Make();
+        state.Field.HeadlandLine = Ring(25, 50);
+
+        var scene = projector.BuildScene(1);
+
+        Assert.That(scene.Headlands, Has.Count.EqualTo(1));
+        Assert.That(scene.Headlands[0].Select(p => (p.E, p.N)),
+            Is.EqualTo(new[] { (25d, 50d), (35d, 50d), (35d, 60d), (25d, 60d) }));
+        Assert.That(scene.Headland!.Select(p => (p.E, p.N)),
+            Is.EqualTo(scene.Headlands[0].Select(p => (p.E, p.N))));
+    }
+
+    [Test]
     public void SceneFingerprint_changes_when_a_headland_ring_moves_without_changing_point_count()
     {
         var (projector, state) = Make();
