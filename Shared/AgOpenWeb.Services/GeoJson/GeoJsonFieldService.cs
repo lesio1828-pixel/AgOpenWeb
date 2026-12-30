@@ -90,7 +90,7 @@ public partial class GeoJsonFieldService
     // The roles Save(field) writes. Everything else in the file is left as it is.
     private static readonly HashSet<string> FieldRoles = new()
     {
-        FeatureRoles.Metadata, FeatureRoles.OuterBoundary, FeatureRoles.InnerBoundary,
+        FeatureRoles.Metadata, FeatureRoles.OuterBoundary, FeatureRoles.OuterBoundaryPart, FeatureRoles.InnerBoundary,
         FeatureRoles.Headland,
     };
 
@@ -119,6 +119,12 @@ public partial class GeoJsonFieldService
         {
             if (field.Boundary.OuterBoundary is { IsValid: true })
                 features.Add(BuildBoundaryFeature(geo, field.Boundary.OuterBoundary, FeatureRoles.OuterBoundary));
+
+            foreach (var outerPart in field.Boundary.AdditionalOuterBoundaries)
+            {
+                if (outerPart.IsValid)
+                    features.Add(BuildBoundaryFeature(geo, outerPart, FeatureRoles.OuterBoundaryPart));
+            }
 
             foreach (var inner in field.Boundary.InnerBoundaries)
             {
@@ -393,6 +399,12 @@ public partial class GeoJsonFieldService
                         boundary.OuterBoundary.IsHard = GetBoolProp(feature, FieldPropertyKeys.IsHard);
                     break;
 
+                case FeatureRoles.OuterBoundaryPart:
+                    var outerPart = ReadBoundaryPolygon(geo, feature);
+                    if (outerPart != null)
+                        boundary.AdditionalOuterBoundaries.Add(outerPart);
+                    break;
+
                 case FeatureRoles.InnerBoundary:
                     var inner = ReadBoundaryPolygon(geo, feature);
                     if (inner != null)
@@ -416,7 +428,7 @@ public partial class GeoJsonFieldService
             }
         }
 
-        if (boundary.OuterBoundary != null || boundary.InnerBoundaries.Count > 0 || boundary.HeadlandPolygon != null)
+        if (boundary.OuterBoundary != null || boundary.AdditionalOuterBoundaries.Count > 0 || boundary.InnerBoundaries.Count > 0 || boundary.HeadlandPolygon != null)
             field.Boundary = boundary;
 
         return (field, tracks);
