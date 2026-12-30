@@ -267,7 +267,7 @@
   files: HeadlandSegments.json#cdf5f925 field.geojson#b4253355
 == a whole-boundary piece is not point-edited
 == a line piece along the south edge
-  vm.HeadlandSegments = count 2 #b13c2351
+  vm.CurrentHeadlandLine = count 9 #6077c072
   vm.HeadlandSegments[1].BoundaryEndIndex = 5
   vm.HeadlandSegments[1].BoundaryIndex = 0
   vm.HeadlandSegments[1].BoundaryPoints = count 2 #45988729
