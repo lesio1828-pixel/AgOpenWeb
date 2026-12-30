@@ -402,7 +402,10 @@ public partial class GeoJsonFieldService
                 case FeatureRoles.OuterBoundaryPart:
                     var outerPart = ReadBoundaryPolygon(geo, feature);
                     if (outerPart != null)
+                    {
+                        outerPart.IsHard = GetBoolProp(feature, FieldPropertyKeys.IsHard);
                         boundary.AdditionalOuterBoundaries.Add(outerPart);
+                    }
                     break;
 
                 case FeatureRoles.InnerBoundary:
