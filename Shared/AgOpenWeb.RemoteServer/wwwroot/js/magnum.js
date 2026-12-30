@@ -663,8 +663,14 @@
           const items = (data.results || []).filter(x => x.found && x.parcelId);
           if (!items.length) throw new Error('ULDK nie zwrócił identyfikatora działki.');
           let added = 0;
+          let limitReached = false;
+          const selectedCount = geoSelectedIds().length;
           for (const item of items) {
             if (geoportalFound.some(x => x.parcelId === item.parcelId)) continue;
+            if (selectedCount + added >= 10) {
+              limitReached = true;
+              break;
+            }
             geoportalFound.push(item);
             const row = document.createElement('label');
             row.className = 'geo-result-row';
@@ -675,9 +681,11 @@
             const detail = document.createElement('small'); detail.textContent = [item.county, item.voivodeship].filter(Boolean).join(', ');
             text.append(detail); row.append(text); geoResults.append(row); added++;
           }
-          geoStatus.textContent = added
-            ? 'Dodano ' + added + ' działek wskazanych na mapie. Możesz wskazać kolejne.'
-            : 'Ta działka jest już na liście.';
+          geoStatus.textContent = limitReached
+            ? 'Osiągnięto limit 10 działek. Odznacz wybrane działki, aby dodać inne.'
+            : added
+              ? 'Dodano ' + added + ' działek wskazanych na mapie. Możesz wskazać kolejne.'
+              : 'Ta działka jest już na liście.';
           updateGeoActions();
         } catch (error) {
           geoStatus.textContent = 'Błąd identyfikacji działki: ' + error.message;
