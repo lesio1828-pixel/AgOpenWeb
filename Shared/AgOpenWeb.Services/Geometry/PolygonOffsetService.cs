@@ -933,24 +933,36 @@ public class PolygonOffsetService : IPolygonOffsetService
     /// <returns>List of offset polygons from outermost to innermost</returns>
     public List<List<Vec2>> CreateMultiPassOffset(List<Vec2> boundaryPoints, double offsetDistance, int passes, OffsetJoinType joinType = OffsetJoinType.Round)
     {
-        var result = new List<List<Vec2>>();
+        return CreateMultiPassOffsetGroups(boundaryPoints, offsetDistance, passes, joinType)
+            .Select(level => level
+                .OrderByDescending(polygon => System.Math.Abs(Clipper.Area(ToPath64(polygon))))
+                .First())
+            .ToList();
+    }
 
+    /// <summary>
+    /// Create all independent polygons at each inward-offset pass. Each pass offsets
+    /// every region from the previous pass, so a split is retained in later passes.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<List<Vec2>>> CreateMultiPassOffsetGroups(
+        List<Vec2> boundaryPoints, double offsetDistance, int passes, OffsetJoinType joinType = OffsetJoinType.Round)
+    {
+        WorkCounters.PolygonOffsetPoints += boundaryPoints?.Count ?? 0;
+        var levels = new List<IReadOnlyList<List<Vec2>>>();
         if (boundaryPoints == null || boundaryPoints.Count < 3 || passes <= 0)
-            return result;
+            return levels;
 
-        var currentBoundary = boundaryPoints;
-
-        for (int i = 0; i < passes; i++)
+        var frontier = new List<List<Vec2>> { new List<Vec2>(boundaryPoints) };
+        for (int pass = 0; pass < passes && frontier.Count > 0; pass++)
         {
-            var offset = CreateInwardOffset(currentBoundary, offsetDistance, joinType);
-            if (offset == null || offset.Count < 3)
-                break;
-
-            result.Add(offset);
-            currentBoundary = offset;
+            var next = new List<List<Vec2>>();
+            foreach (var region in frontier)
+                next.AddRange(CreateInwardOffsets(region, offsetDistance, joinType));
+            if (next.Count == 0) break;
+            levels.Add(next);
+            frontier = next;
         }
-
-        return result;
+        return levels;
     }
 
     /// <summary>
