@@ -63,15 +63,15 @@ public partial class MainViewModel
         {
             // With no edited segments, preserve every independent outer field part.
             var boundary = State.Field.CurrentBoundary;
-            var rings = GetOuterBoundaryParts(boundary)
+            var originalBoundaryRings = GetOuterBoundaryParts(boundary)
                 .Select(CreateClosedHeadlandRing)
                 .Where(line => line.Count >= 3)
                 .ToList();
 
-            CurrentHeadlandLines = rings;
-            HasHeadland = rings.Count > 0;
-            IsHeadlandOn = rings.Count > 0;
-            _mapService.SetHeadlandVisible(rings.Count > 0);
+            CurrentHeadlandLines = originalBoundaryRings;
+            HasHeadland = originalBoundaryRings.Count > 0;
+            IsHeadlandOn = originalBoundaryRings.Count > 0;
+            _mapService.SetHeadlandVisible(originalBoundaryRings.Count > 0);
             OnPropertyChanged(nameof(HeadlandStatusText));
             return;
         }
@@ -84,7 +84,7 @@ public partial class MainViewModel
         {
             var boundary = State.Field.CurrentBoundary;
             var segment = HeadlandSegments[0];
-            var joinType = IsHeadlandCurveMode
+            var boundaryJoinType = IsHeadlandCurveMode
                 ? Services.Geometry.OffsetJoinType.Round
                 : Services.Geometry.OffsetJoinType.Miter;
             var built = _headlandBuilderService.BuildHeadland(boundary,
@@ -92,7 +92,7 @@ public partial class MainViewModel
                 {
                     Distance = segment.Offset,
                     Passes = 1,
-                    JoinType = joinType
+                    JoinType = boundaryJoinType
                 });
             if (!built.Success || built.OuterHeadlandLines == null || built.OuterHeadlandLines.Count == 0)
             {
