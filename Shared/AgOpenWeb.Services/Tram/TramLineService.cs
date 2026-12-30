@@ -32,13 +32,16 @@ public class TramLineService(
     private volatile List<List<Vec2>> _parallelTramLines = new();
     private volatile List<List<Vec2>> _boundaryExtraLines = new();
     private List<Vec3>? _boundaryFence;
+    private List<List<Vec3>> _boundaryFences = new();
     // The inner wheel track of the innermost boundary (headland) tram pass, once it is made: the
     // field's tram lines end there, where the sprayer meets the headland tram line, not on at the
     // fence across the headland lane (#1262). Null without a boundary tram system.
     private List<Vec3>? _headlandTramEdge;
 
     // What the field's tram lines are clipped to: the headland tram line's inner track, else the fence.
-    private List<Vec3>? TramLineClip => _headlandTramEdge ?? _boundaryFence;
+    private List<List<Vec3>> TramLineClips => _headlandTramEdge is { Count: >= 3 }
+        ? new List<List<Vec3>> { _headlandTramEdge }
+        : _boundaryFences;
 
     private bool _isLeftManualOn;
     private bool _isRightManualOn;
@@ -75,6 +78,32 @@ public class TramLineService(
     public void SetBoundaryFence(IReadOnlyList<Vec3>? fence)
     {
         _boundaryFence = fence?.ToList();
+        _boundaryFences = _boundaryFence is { Count: >= 3 }
+            ? new List<List<Vec3>> { _boundaryFence }
+            : new List<List<Vec3>>();
+    }
+
+    /// <summary>
+    /// Set all disjoint outer boundary parts. Each polygon remains independent:
+    /// clipping never bridges gaps between separate field parcels.
+    /// </summary>
+    public void SetBoundaryFences(IReadOnlyList<IReadOnlyList<Vec3>> fences)
+    {
+        _boundaryFences = fences?
+            .Where(f => f != null && f.Count >= 3)
+            .Select(f => f.ToList())
+            .ToList() ?? new List<List<Vec3>>();
+        _boundaryFence = _boundaryFences.FirstOrDefault();
+        _headlandTramEdge = null;
+    }
+
+    private static List<List<Vec2>> OffsetTrackLaterallySegmentedAll(
+        Models.Track.Track track, double offset, IReadOnlyList<List<Vec3>> fences)
+    {
+        var segments = new List<List<Vec2>>();
+        foreach (var fence in fences)
+            segments.AddRange(OffsetTrackLaterallySegmented(track, offset, fence));
+        return segments;
     }
 
     /// <summary>
@@ -166,7 +195,7 @@ public class TramLineService(
             ? system.PassCount
             : (int)(fieldWidth / tramWidth) + 2;
 
-        List<Vec3>? fenceLine = TramLineClip; // generate the boundary tram first (#1262)
+        var fenceLines = TramLineClips; // generate the boundary tram first (#1262)
 
         for (int i = 0; i < numLines; i++)
         {
@@ -183,13 +212,13 @@ public class TramLineService(
                 or Models.Tram.TramDirection.Left;
 
             if (doPositive)
-                AddPassLines(result, referenceTrack, baseOffset, halfWheelTrack, fenceLine);
+                AddPassLines(result, referenceTrack, baseOffset, halfWheelTrack, fenceLines);
             // Skip negative i=0 only for Symmetric Track mode (would duplicate at 0/-0)
             bool skipNegZero = i == 0
                 && system.Mode == Models.Tram.TramSystemMode.TrackLine
                 && system.Direction == Models.Tram.TramDirection.Symmetric;
             if (doNegative && !skipNegZero)
-                AddPassLines(result, referenceTrack, -baseOffset, halfWheelTrack, fenceLine);
+                AddPassLines(result, referenceTrack, -baseOffset, halfWheelTrack, fenceLines);
         }
 
         return result;
@@ -200,12 +229,12 @@ public class TramLineService(
         Models.Track.Track track,
         double centerOffset,
         double halfWheelTrack,
-        List<Vec3>? fence)
+        IReadOnlyList<List<Vec3>> fences)
     {
-        // Both Track and Edge modes generate two wheel tracks per pass
-        foreach (var seg in OffsetTrackLaterallySegmented(track, centerOffset - halfWheelTrack, fence))
+        // Both Track and Edge modes generate two wheel tracks per pass.
+        foreach (var seg in OffsetTrackLaterallySegmentedAll(track, centerOffset - halfWheelTrack, fences))
             if (seg.Count > 1) result.Add(seg);
-        foreach (var seg in OffsetTrackLaterallySegmented(track, centerOffset + halfWheelTrack, fence))
+        foreach (var seg in OffsetTrackLaterallySegmentedAll(track, centerOffset + halfWheelTrack, fences))
             if (seg.Count > 1) result.Add(seg);
     }
 
@@ -275,22 +304,22 @@ public class TramLineService(
         // First pair is near the reference line (at tramWidth/2 on each side)
         int numLines = (int)(fieldWidth / tramWidth) + 2;
         int startPass = config.Tram.StartPass;
-        List<Vec3>? fenceLine = TramLineClip; // generate the boundary tram first (#1262)
+        var fenceLines = TramLineClips; // generate the boundary tram first (#1262)
 
         for (int i = startPass; i < numLines + startPass; i++)
         {
             double baseOffset = (tramWidth * 0.5) + (tramWidth * i);
 
             // Positive side: outer and inner wheel tracks (split at boundary crossings)
-            foreach (var seg in OffsetTrackLaterallySegmented(referenceTrack, baseOffset - halfWheelTrack, fenceLine))
+            foreach (var seg in OffsetTrackLaterallySegmentedAll(referenceTrack, baseOffset - halfWheelTrack, fenceLines))
                 if (seg.Count > 1) lines.Add(seg);
-            foreach (var seg in OffsetTrackLaterallySegmented(referenceTrack, baseOffset + halfWheelTrack, fenceLine))
+            foreach (var seg in OffsetTrackLaterallySegmentedAll(referenceTrack, baseOffset + halfWheelTrack, fenceLines))
                 if (seg.Count > 1) lines.Add(seg);
 
             // Negative side (mirror)
-            foreach (var seg in OffsetTrackLaterallySegmented(referenceTrack, -(baseOffset - halfWheelTrack), fenceLine))
+            foreach (var seg in OffsetTrackLaterallySegmentedAll(referenceTrack, -(baseOffset - halfWheelTrack), fenceLines))
                 if (seg.Count > 1) lines.Add(seg);
-            foreach (var seg in OffsetTrackLaterallySegmented(referenceTrack, -(baseOffset + halfWheelTrack), fenceLine))
+            foreach (var seg in OffsetTrackLaterallySegmentedAll(referenceTrack, -(baseOffset + halfWheelTrack), fenceLines))
                 if (seg.Count > 1) lines.Add(seg);
         }
         _parallelTramLines = lines;
