@@ -54,10 +54,11 @@ public static class GeoportalParcelMerger
             && merged is not NetTopologySuite.Geometries.MultiPolygon)
             throw new InvalidOperationException("Wynik łączenia działek nie jest prawidłową geometrią poligonową.");
 
-        var polygons = merged is NetTopologySuite.Geometries.Polygon polygon
-            ? [polygon]
-            : ((NetTopologySuite.Geometries.MultiPolygon)merged).Geometries
-                .Cast<NetTopologySuite.Geometries.Polygon>().ToArray();
+        IEnumerable<NetTopologySuite.Geometries.Polygon> polygons =
+            merged is NetTopologySuite.Geometries.Polygon polygon
+                ? new[] { polygon }
+                : ((NetTopologySuite.Geometries.MultiPolygon)merged).Geometries
+                    .Cast<NetTopologySuite.Geometries.Polygon>();
         if (polygons.Any(x => x.NumInteriorRings > 0))
             throw new InvalidOperationException(
                 "Połączenie działek utworzyłoby wewnętrzny otwór. Taki obrys wymaga ręcznej weryfikacji.");
