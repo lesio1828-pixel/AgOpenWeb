@@ -155,7 +155,13 @@ public class PolygonOffsetService : IPolygonOffsetService
     private IReadOnlyList<List<Vec2>> CreateClipperInwardOffsets(List<Vec2> boundaryPoints, double offsetDistance, JoinType clipperJoinType)
     {
         var path = ToPath64(boundaryPoints);
+        // ClipperOffset interprets a negative delta as an inward offset for positive
+        // outer rings. GPS-recorded and imported rings can arrive in either winding
+        // direction; normalize before offsetting, then restore the caller's winding.
         var inputIsPositive = Clipper.Area(path) > 0;
+        if (!inputIsPositive)
+            path.Reverse();
+
         var clipperOffset = new ClipperOffset { MiterLimit = 3.0 };
         clipperOffset.AddPath(path, clipperJoinType, EndType.Polygon);
 
@@ -167,7 +173,7 @@ public class PolygonOffsetService : IPolygonOffsetService
         var results = new List<List<Vec2>>();
         foreach (var component in solution)
         {
-            if (component.Count < 3 || (Clipper.Area(component) > 0) != inputIsPositive)
+            if (component.Count < 3 || !Clipper.IsPositive(component))
                 continue;
 
             // Clip each independent component separately against the source boundary.
@@ -181,13 +187,17 @@ public class PolygonOffsetService : IPolygonOffsetService
             var candidates = clipped.Count > 0 ? clipped : new Paths64 { component };
             foreach (var candidate in candidates)
             {
-                if (candidate.Count < 3 || (Clipper.Area(candidate) > 0) != inputIsPositive)
+                if (candidate.Count < 3 || !Clipper.IsPositive(candidate))
                     continue;
                 var polygon = new List<Vec2>(candidate.Count);
                 foreach (var point in candidate)
                     polygon.Add(new Vec2(point.X / Scale, point.Y / Scale));
                 if (polygon.Count >= 3)
+                {
+                    if (!inputIsPositive)
+                        polygon.Reverse();
                     results.Add(polygon);
+                }
             }
         }
 
