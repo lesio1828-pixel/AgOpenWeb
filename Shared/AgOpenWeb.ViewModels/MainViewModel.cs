@@ -3066,6 +3066,23 @@ public partial class MainViewModel : ObservableObject
         set => SetProperty(ref _headlandDistance, Math.Max(1.0, Math.Min(100.0, value)));
     }
 
+    // All independent headland rings; CurrentHeadlandLine remains the primary-ring compatibility API.
+    public System.Collections.Generic.IReadOnlyList<List<Models.Base.Vec3>> CurrentHeadlandLines
+    {
+        get => State.Field.HeadlandLines;
+        set
+        {
+            State.Field.SetHeadlandLines(value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CurrentHeadlandLine));
+            OnPropertyChanged(nameof(CurrentHeadlandLineForPreview));
+            _mapService.SetHeadlandLine(State.Field.HeadlandLine);
+            SaveHeadlandLinesToFile(State.Field.HeadlandLines);
+            DropHeadlandPolygon();
+            HasHeadland = State.Field.HasHeadland;
+        }
+    }
+
     // Headland — single home is State.Field.HeadlandLine (§12.1). Pass-through.
     public List<Models.Base.Vec3>? CurrentHeadlandLine
     {
@@ -3351,7 +3368,7 @@ public partial class MainViewModel : ObservableObject
     public ICommand? CreateCurveFromBoundaryCommand { get; private set; }
     public ICommand? CreateTracksFromAllEdgesCommand { get; private set; }
 
-    public System.Collections.Generic.IReadOnlyList<Models.Base.Vec3>? CurrentHeadlandLineForPreview => State.Field.HeadlandLine;
+    public System.Collections.Generic.IReadOnlyList<Models.Base.Vec3>? CurrentHeadlandLineForPreview => State.Field.HeadlandLines.FirstOrDefault();
 
     public string HeadlandStatusText
     {
