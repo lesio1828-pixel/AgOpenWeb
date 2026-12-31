@@ -431,9 +431,10 @@ public sealed class RemoteServerHost
                 using var doc = JsonDocument.Parse(req.Body);
                 // A request may identify a parcel either from a map tap (local E/N)
                 // or from the live GPS fix (WGS84 latitude/longitude).
+                double gpsLat = 0, gpsLon = 0;
                 bool hasGps = doc.RootElement.TryGetProperty("lat", out var latEl)
                     && doc.RootElement.TryGetProperty("lon", out var lonEl)
-                    && latEl.TryGetDouble(out double gpsLat) && lonEl.TryGetDouble(out double gpsLon)
+                    && latEl.TryGetDouble(out gpsLat) && lonEl.TryGetDouble(out gpsLon)
                     && double.IsFinite(gpsLat) && double.IsFinite(gpsLon)
                     && Math.Abs(gpsLat) <= 90 && Math.Abs(gpsLon) <= 180;
                 double e = 0, n = 0;
