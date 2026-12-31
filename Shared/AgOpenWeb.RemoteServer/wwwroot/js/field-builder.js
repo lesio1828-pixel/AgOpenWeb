@@ -448,8 +448,12 @@ document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
         if (!response.ok) throw new Error(result.error || ('HTTP ' + response.status));
         if (!result.points || result.points.length < 3) throw new Error('ULDK returned no parcel outline');
         const arg = result.points.map(p => p.e + ',' + p.n).join(';');
-        transport.send('boundary.fromMapPoints|' + arg);
-        showToast('Parcel boundary downloaded');
+        // Match Draw on Map: if an outer boundary already exists, keep the
+        // replacement confirmation visible and save only after explicit approval.
+        askReplaceOuter(() => {
+          transport.send('boundary.fromMapPoints|' + arg);
+          showToast('Parcel boundary downloaded');
+        });
       } catch (err) {
         showToast('Geoportal: ' + (err && err.message ? err.message : 'download failed'));
       }
