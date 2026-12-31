@@ -469,23 +469,23 @@ function askGeoportalReplace(arg) {
   buttons.append(cancel, confirm);
   card.append(title, message, buttons);
   overlay.append(card);
-  // Intercept at document capture phase. Window-level map handlers run before
-  // bubbling listeners on the overlay, so stopping propagation on the overlay
-  // itself is too late on some touch browsers.
+  // Intercept only the initial touch in capture phase; remove the listener as soon
+  // as the dialog is used so later map interactions are never swallowed.
   const isolateGeoportalEvent = e => {
-    const activeOverlay = document.getElementById('geoportal-confirm');
-    if (!activeOverlay || !activeOverlay.contains(e.target)) return;
-    if (e.type === 'pointerdown') {
-      e.preventDefault();
-      const button = e.target.closest('button');
-      if (button === cancel) activeOverlay.remove();
-      else if (button === confirm) { activeOverlay.remove(); apply(); }
-    }
+    if (!overlay.contains(e.target)) return;
+    e.preventDefault();
     e.stopImmediatePropagation();
+    const button = e.target.closest('button');
+    if (button === cancel) {
+      document.removeEventListener('pointerdown', isolateGeoportalEvent, true);
+      overlay.remove();
+    } else if (button === confirm) {
+      document.removeEventListener('pointerdown', isolateGeoportalEvent, true);
+      overlay.remove();
+      apply();
+    }
   };
-  for (const type of ['pointerdown', 'pointerup', 'pointermove', 'pointercancel', 'click']) {
-    document.addEventListener(type, isolateGeoportalEvent, true);
-  }
+  document.addEventListener('pointerdown', isolateGeoportalEvent, true);
   document.body.append(overlay);
 }
 
@@ -495,8 +495,9 @@ document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
   e.stopPropagation();
   // Geoportal creates the first boundary, so it must work even when no field
   // boundary is loaded yet. Do not gate parcel picking on requireField().
-  // Keep the Geoportal panel available while picking and after identification.
-  // The panel is not a modal, so it must not cover the map or the parcel result.
+  // Close the boundary menu before map-picking. It occupies the left map area
+  // on touch screens; leaving it open makes the map appear unresponsive.
+  lnCloseAll();
   startMapTap({
     satellite: true,
     hint: 'Tap the parcel to download its boundary',
