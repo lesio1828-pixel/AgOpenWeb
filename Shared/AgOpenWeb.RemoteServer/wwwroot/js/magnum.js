@@ -614,22 +614,25 @@
           : 'Nie udało się ustalić położenia mapy. Sprawdź GPS urządzenia lub wczytaj pole.';
       }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
     }
-    // Surface tile/render diagnostics in the panel so a blank map can be diagnosed
-    // on a tablet without opening developer tools.
-    setTimeout(() => {
+    // Diagnose after the map has had time to request tiles. Also run this after a
+    // manual place search: the initial panel-open timer may have fired before a
+    // location was selected, leaving the tablet with no useful tile status.
+    const diagnoseGeoportalMap = () => {
       if (geoPanel.hidden || typeof window.getGeoportalMapDiagnostics !== 'function') return;
       const d = window.getGeoportalMapDiagnostics();
-      if (d.ready) {
+      if (d.ready > 0) {
         geoStatus.textContent = 'Mapa: pobrano ' + d.ready + ' kafelków; skala ' + d.pxPerM.toFixed(2) + ' px/m.';
-      } else if (!d.originLat || !d.originLon) {
-        geoStatus.textContent = 'Brak mapy: nieustalone współrzędne GPS. Zezwól na lokalizację lub wczytaj pole.';
+      } else if (!Number.isFinite(d.originLat) || !Number.isFinite(d.originLon)
+          || (d.originLat === 0 && d.originLon === 0)) {
+        geoStatus.textContent = 'Brak mapy: nieustalone współrzędne. Wyszukaj miejscowość lub wczytaj pole.';
       } else if (!d.canvasReady || !d.contextReady) {
         geoStatus.textContent = 'Brak mapy: renderer mapy nie jest gotowy (CanvasKit/WebGL).';
       } else {
         geoStatus.textContent = 'Brak kafelków mapy: żądania ' + d.tiles + ', wczytywane ' + d.loading
           + ', bez zdjęć ' + d.noTile + ', błędy ' + d.failed + '. Sprawdź połączenie z internetem.';
       }
-    }, 5000);
+    };
+    setTimeout(diagnoseGeoportalMap, 5000);
   });
   document.getElementById('geoportal-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); endMapTap(); geoPanel.hidden = true; window.setGeoportalMapVisible?.(false); });
   const geoPlaceInput = document.getElementById('geoportal-place-search');
@@ -653,6 +656,7 @@
       if (!window.geoportalCenterAt?.(latitude, longitude)) throw new Error('Nie udało się ustawić centrum mapy.');
       window.setGeoportalMapVisible?.(true);
       geoStatus.textContent = 'Mapa ustawiona: ' + (places[0].display_name || query) + '. Możesz wskazać działkę palcem.';
+      setTimeout(diagnoseGeoportalMap, 5000);
     } catch (error) {
       geoStatus.textContent = 'Nie udało się wyszukać miejscowości: ' + (error?.message || error);
     }
