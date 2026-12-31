@@ -639,12 +639,17 @@
     if (!query) { geoStatus.textContent = 'Wpisz nazwę miejscowości.'; return; }
     geoStatus.textContent = 'Wyszukiwanie miejscowości…';
     try {
-      const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&country=Poland&q=' + encodeURIComponent(query);
-      const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
-      if (!response.ok) throw new Error('Usługa wyszukiwania zwróciła HTTP ' + response.status + '.');
+      const response = await fetch('/api/geoportal/search-place', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query })
+      });
       const places = await response.json();
+      if (!response.ok) throw new Error(places.error || 'Usługa wyszukiwania zwróciła HTTP ' + response.status + '.');
       if (!Array.isArray(places) || !places.length) throw new Error('Nie znaleziono miejscowości. Sprawdź pisownię.');
       const latitude = Number(places[0].lat), longitude = Number(places[0].lon);
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+          latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)
+        throw new Error('Usługa zwróciła nieprawidłowe współrzędne miejscowości.');
       if (!window.geoportalCenterAt?.(latitude, longitude)) throw new Error('Nie udało się ustawić centrum mapy.');
       window.setGeoportalMapVisible?.(true);
       geoStatus.textContent = 'Mapa ustawiona: ' + (places[0].display_name || query) + '. Możesz wskazać działkę palcem.';
