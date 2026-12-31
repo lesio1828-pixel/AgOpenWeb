@@ -392,7 +392,13 @@ document.getElementById('bm-drawinner').addEventListener('pointerdown', e => {
   if (hasOuter) startSatBoundary(true);
   else showToast(tr('Make the field boundary first: an obstacle goes inside it'));
 });
-document.getElementById('bm-accept').addEventListener('pointerdown', e => { e.stopPropagation(); lnCloseAll(); }); // edits are already saved
+document.getElementById('bm-accept').addEventListener('pointerdown', e => {
+  e.stopPropagation();
+  // lnCloseAll deliberately keeps this panel open during map-picking. OK is an
+  // explicit exit, so end the pending pick first; otherwise the button appears dead.
+  if (document.body.classList.contains('maptap')) endMapTap();
+  lnCloseAll();
+}); // edits are already saved
 // Boundary player.
 document.getElementById('bp-back').addEventListener('pointerdown', e => { e.stopPropagation(); transport.send('boundary.refresh'); lnOpen('boundarymenu', 'ln-fieldtools', renderBoundaryMenu); });
 document.getElementById('bp-offset').addEventListener('change', e => { e.stopPropagation(); const v = readUnitInput(e.target); if (Number.isFinite(v)) transport.send('boundary.setOffset|' + v); });
