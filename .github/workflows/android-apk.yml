@@ -1,4 +1,4 @@
-name: Build AgOpenWeb Android test APK
+name: Build signed AgOpenWeb Geoportal APK
 
 on:
   workflow_dispatch:
