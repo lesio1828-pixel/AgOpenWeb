@@ -399,7 +399,7 @@ document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
   if (!geoPanel) return;
   geoPanel.hidden = false;
   document.getElementById('boundarymenu')?.classList.add('bm-geoportal-open');
-  window.setGeoportalMapVisible?.(true);
+  window.activateGeoportalFromDraw?.();
 });
 // Boundary player.
 document.getElementById('bp-back').addEventListener('pointerdown', e => { e.stopPropagation(); transport.send('boundary.refresh'); lnOpen('boundarymenu', 'ln-fieldtools', renderBoundaryMenu); });
