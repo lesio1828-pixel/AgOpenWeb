@@ -43,6 +43,22 @@ public sealed class GeoportalPageTests
     }
 
     [Test]
+    public void Geoportal_uses_the_shared_Draw_on_Map_touch_capture_without_changing_Draw()
+    {
+        var mapInput = File.ReadAllText(Path.Combine(WwwRoot(), "js", "map-input.js"));
+        var geoportal = File.ReadAllText(Path.Combine(WwwRoot(), "js", "magnum.js"));
+        var draw = File.ReadAllText(Path.Combine(WwwRoot(), "js", "tracks.js"));
+
+        Assert.That(mapInput, Does.Contain("window.startMapTap = startMapTap"));
+        Assert.That(mapInput, Does.Contain("if (gestureOnMap && !moved && mapTap)"));
+        Assert.That(geoportal, Does.Contain("window.startMapTap({"));
+        Assert.That(geoportal, Does.Contain("onTap: async (east, north) =>"));
+        Assert.That(geoportal, Does.Contain("fetch('/api/geoportal/identify'"));
+        Assert.That(draw, Does.Contain("startMapTap({ hint: satObstacle"));
+        Assert.That(draw, Does.Contain("function satFinish()"));
+    }
+
+    [Test]
     public void Geoportal_identify_and_aggregate_endpoints_are_present()
     {
         var host = File.ReadAllText(Path.Combine(
