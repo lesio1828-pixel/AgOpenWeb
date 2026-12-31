@@ -180,6 +180,13 @@ addEventListener('pointermove', e => {
 // s2w and calls onTap(e,n) (field metres). One mode at a time; the map stays pan/zoomable
 // (only a tap captures) so the operator can frame the view first. Esc / endMapTap() exits.
 let mapTap = null;
+// The touch Cancel control is not a map point. Stop its pointer sequence before
+// the window-level map gesture handler can treat it as a parcel tap.
+document.getElementById('maptap-cancel').addEventListener('pointerdown', e => {
+  e.preventDefault();
+  e.stopPropagation();
+  endMapTap();
+});
 function startMapTap(cfg) {
   mapTap = cfg;
   document.body.classList.add('maptap'); // crosshair cursor (CSS)
