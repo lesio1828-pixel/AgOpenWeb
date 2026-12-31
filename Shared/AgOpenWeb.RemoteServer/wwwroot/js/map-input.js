@@ -215,8 +215,12 @@ function endMapTap(options = {}) {
     if (!options.keepSatellite) satEnabled = mapTapPreviousSatEnabled;
     mapTapPreviousSatEnabled = null;
   }
-  document.body.classList.remove('maptap');
-  document.getElementById('maptap-hint').classList.remove('show');
+  // Keep the map-pick status visible while an asynchronous lookup is running.
+  // The caller clears it after the lookup resolves by calling endMapTap() again.
+  if (!options.keepHint) {
+    document.body.classList.remove('maptap');
+    document.getElementById('maptap-hint').classList.remove('show');
+  }
   document.getElementById('maptap-cancel').classList.remove('show'); // hide the touch-cancel pill
   if (abLabelEl) abLabelEl.classList.remove('show'); // #40 hide the A/B crosshair letter
   if (abDotLabelsEl) for (const s of abDotLabelsEl.children) s.style.display = 'none'; // + the dot letters
