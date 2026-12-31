@@ -423,6 +423,59 @@ for (const b of document.querySelectorAll('.ln-closex'))
   b.addEventListener('pointerdown', e => { e.stopPropagation(); lnCloseAll(); });
 
 
+// Geoportal replacement decision — independent of the shared dialog host.
+// Mounted directly under <body> so map panels, tool drawers and modal hosts cannot cover it.
+function askGeoportalReplace(pointsArg) {
+  const hasOuter = !!(boundary && boundary.items.some(it => it.boundaryType === 'Outer'));
+  const apply = () => {
+    transport.send('boundary.fromMapPoints|' + pointsArg);
+    showToast('Parcel boundary downloaded');
+  };
+  if (!hasOuter) { apply(); return; }
+
+  document.getElementById('geoportal-confirm')?.remove();
+  const overlay = document.createElement('div');
+  overlay.id = 'geoportal-confirm';
+  overlay.className = 'geoportal-confirm';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-labelledby', 'geoportal-confirm-title');
+
+  const card = document.createElement('div');
+  card.className = 'geoportal-confirm-card';
+  const title = document.createElement('div');
+  title.id = 'geoportal-confirm-title';
+  title.className = 'geoportal-confirm-title';
+  title.textContent = tr('Replace the outer boundary?');
+  const message = document.createElement('div');
+  message.className = 'geoportal-confirm-message';
+  message.textContent = tr('This field already has an outer boundary, and the new one takes its place. For an obstacle inside the field use the button with the +.');
+  const buttons = document.createElement('div');
+  buttons.className = 'geoportal-confirm-buttons';
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'dlg-btn dlg-cancel';
+  cancel.textContent = tr('Cancel');
+  const confirm = document.createElement('button');
+  confirm.type = 'button';
+  confirm.className = 'dlg-btn dlg-ok';
+  confirm.textContent = tr('Confirm');
+  buttons.append(cancel, confirm);
+  card.append(title, message, buttons);
+  overlay.append(card);
+  overlay.addEventListener('pointerdown', e => e.stopPropagation());
+  cancel.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation();
+    overlay.remove();
+  });
+  confirm.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation();
+    overlay.remove();
+    apply();
+  });
+  document.body.append(overlay);
+}
+
 // Geoportal: one map tap identifies the cadastral parcel via ULDK and sends its
 // returned outline through the same command used by the normal Draw-on-Map flow.
 document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
@@ -448,12 +501,9 @@ document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
         if (!response.ok) throw new Error(result.error || ('HTTP ' + response.status));
         if (!result.points || result.points.length < 3) throw new Error('ULDK returned no parcel outline');
         const arg = result.points.map(p => p.e + ',' + p.n).join(';');
-        // Match Draw on Map: if an outer boundary already exists, keep the
-        // replacement confirmation visible and save only after explicit approval.
-        askReplaceOuter(() => {
-          transport.send('boundary.fromMapPoints|' + arg);
-          showToast('Parcel boundary downloaded');
-        }, true);
+        // Geoportal uses its own top-level confirmation. The shared dialog host can
+        // be covered by map/tool stacking contexts on touch devices.
+        askGeoportalReplace(arg);
       } catch (err) {
         showToast('Geoportal: ' + (err && err.message ? err.message : 'download failed'));
       }
