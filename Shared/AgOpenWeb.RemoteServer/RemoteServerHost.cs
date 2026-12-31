@@ -162,26 +162,19 @@ public sealed class RemoteServerHost
     }
     private Func<PromptDto?>? _promptProvider;
 
-    // Satellite tile fetch (Phase MT — Draw boundary on map). Keyless Bing aerial
-    // tiles via the Virtual Earth quadkey endpoint (same source as native's
-    // BoundaryMapDialog). Proxied through the host so the browser draws them into the
-    // CanvasKit map without CORS taint; cached in memory.
+    // Satellite tile fetch for Geoportal. Prefer the official GUGiK orthophoto WMTS;
+    // Bing aerial is a fallback. The host proxy keeps browser requests same-origin so
+    // CanvasKit can draw the images without CORS taint.
     private static readonly System.Net.Http.HttpClient _tileHttp =
-        new() { Timeout = TimeSpan.FromSeconds(10) };
+        new() { Timeout = TimeSpan.FromSeconds(12) };
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> _tileCache = new();
 
-    /// <summary>What Bing said about one tile.</summary>
+    /// <summary>What the tile provider returned.</summary>
     internal enum TileReply { Tile, NoTile, Failed }
 
-    // MD5 of the 1033-byte "no imagery" JPEG Bing serves (HTTP 200) where it has no tile,
-    // in case a reply ignores &n=z (which asks for an empty body instead).
+    // MD5 of the 1033-byte "no imagery" JPEG Bing serves (HTTP 200) where it has no tile.
     private const string PlaceholderTileMd5 = "C13269481C73DE6E18589F9FBC3BDF7E";
 
-    /// <summary>
-    /// Sort a tile reply. Bing answers a missing tile with 200 plus <c>X-VE-Tile-Info: no-tile</c>
-    /// and an empty body (or the placeholder JPEG). Anything that isn't a 200 is a failure
-    /// (rate limit, gateway, a weak cab link) — worth asking again, never "no tile".
-    /// </summary>
     internal static TileReply ClassifyTileReply(bool success, bool noTileHeader, byte[]? body)
     {
         if (!success || body is null) return TileReply.Failed;
@@ -189,18 +182,63 @@ public sealed class RemoteServerHost
         return Convert.ToHexString(MD5.HashData(body)) == PlaceholderTileMd5 ? TileReply.NoTile : TileReply.Tile;
     }
 
-    /// <summary>A Bing aerial tile, or null where Bing has none or the fetch failed.</summary>
+    /// <summary>Fetch a Geoportal orthophoto tile, with Bing as a fallback.</summary>
     public static async System.Threading.Tasks.Task<byte[]?> FetchSatTileAsync(string quadkey) =>
         (await FetchSatTileReplyAsync(quadkey).ConfigureAwait(false)).Bytes;
 
+    private static (int X, int Y, int Zoom) QuadkeyToTile(string quadkey)
+    {
+        int x = 0, y = 0, zoom = quadkey.Length;
+        for (int i = 0; i < zoom; i++)
+        {
+            int mask = 1 << (zoom - i - 1);
+            switch (quadkey[i])
+            {
+                case '1': x |= mask; break;
+                case '2': y |= mask; break;
+                case '3': x |= mask; y |= mask; break;
+            }
+        }
+        return (x, y, zoom);
+    }
+
+    private static async System.Threading.Tasks.Task<byte[]?> FetchGeoportalOrthoTileAsync(string quadkey)
+    {
+        try
+        {
+            var (x, y, zoom) = QuadkeyToTile(quadkey);
+            var url = "https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMTS/StandardResolution"
+                + $"?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTOFOTOMAPA&STYLE=default"
+                + $"&TILEMATRIXSET=EPSG:3857&TILEMATRIX={zoom}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg";
+            using var request = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, url);
+            request.Headers.UserAgent.ParseAdd("AgOpenWeb/1.0");
+            using var response = await _tileHttp.SendAsync(request).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) return null;
+            var mediaType = response.Content.Headers.ContentType?.MediaType;
+            if (mediaType is null || !mediaType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)) return null;
+            var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+            return bytes.Length > 100 ? bytes : null;
+        }
+        catch { return null; }
+    }
+
     /// <summary>
-    /// Fetch a Bing aerial tile through the cache. Tiles and "no tile" answers are cached
-    /// ("no tile" as an empty entry); failures are not, so the next request tries again.
+    /// Fetch and cache a GUGiK orthophoto tile. If GUGiK is unavailable, fall back to
+    /// Bing aerial. Failures are not cached so the next request can retry.
     /// </summary>
     internal static async System.Threading.Tasks.Task<(TileReply Reply, byte[]? Bytes)> FetchSatTileReplyAsync(string quadkey)
     {
         if (_tileCache.TryGetValue(quadkey, out var cached))
             return cached.Length == 0 ? (TileReply.NoTile, null) : (TileReply.Tile, cached);
+
+        var ortho = await FetchGeoportalOrthoTileAsync(quadkey).ConfigureAwait(false);
+        if (ortho is not null)
+        {
+            if (_tileCache.Count > 1024) _tileCache.Clear();
+            _tileCache[quadkey] = ortho;
+            return (TileReply.Tile, ortho);
+        }
+
         TileReply reply;
         byte[]? bytes = null;
         try
