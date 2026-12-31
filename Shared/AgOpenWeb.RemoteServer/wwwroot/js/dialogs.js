@@ -42,6 +42,7 @@ document.addEventListener('focusout', e => {
     if (!stillEditing) nativeKeyboardHide();
   }, 0);
 });
+// Geoportal map-pick confirmation is sticky until an explicit button choice.
 // Shared confirm (instead of the browser's confirm()). Transparent light-dismiss scrim (backdrop tap / Cancel = no
 // action); Confirm runs the callback. Hosted in the dialog host (now a transparent leaf).
 function showConfirm(title, message, onConfirm, onBack, sticky = false) {
