@@ -182,11 +182,16 @@ addEventListener('pointermove', e => {
 let mapTap = null;
 // The touch Cancel control is not a map point. Stop its pointer sequence before
 // the window-level map gesture handler can treat it as a parcel tap.
-document.getElementById('maptap-cancel').addEventListener('pointerdown', e => {
-  e.preventDefault();
-  e.stopPropagation();
-  endMapTap();
-});
+const mapTapCancel = document.getElementById('maptap-cancel');
+// Some headless hotkey tests provide a minimal DOM stub without event methods.
+// In the real page this is a button; keep the listener guarded for both cases.
+if (mapTapCancel && typeof mapTapCancel.addEventListener === 'function') {
+  mapTapCancel.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    endMapTap();
+  });
+}
 function startMapTap(cfg) {
   mapTap = cfg;
   document.body.classList.add('maptap'); // crosshair cursor (CSS)
