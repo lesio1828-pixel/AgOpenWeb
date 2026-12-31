@@ -449,8 +449,8 @@ public sealed class RemoteServerHost
                 const double geoportalOriginLon = 22.1236;
                 var fieldOriginValid = double.IsFinite(state.Field.OriginLatitude)
                     && double.IsFinite(state.Field.OriginLongitude)
-                    && Math.Abs(state.Field.OriginLatitude) > 0.001
-                    && Math.Abs(state.Field.OriginLongitude) > 0.001;
+                    && state.Field.OriginLatitude >= 49.0 && state.Field.OriginLatitude <= 55.0
+                    && state.Field.OriginLongitude >= 14.0 && state.Field.OriginLongitude <= 24.0;
                 var plane = state.Field.LocalPlane
                     ?? new AgOpenWeb.Models.LocalPlane(
                         new AgOpenWeb.Models.Wgs84(
