@@ -207,10 +207,12 @@ function startMapTap(cfg) {
   const tbUp = document.getElementById('draw-toolbar').classList.contains('show');
   document.getElementById('maptap-cancel').classList.toggle('show', !tbUp);
 }
-function endMapTap() {
+function endMapTap(options = {}) {
   mapTap = null;
+  // Geoportal keeps the satellite layer visible after identifying a parcel.
+  // Other map-pick tools retain the previous behaviour unless explicitly requested.
   if (mapTapPreviousSatEnabled !== null) {
-    satEnabled = mapTapPreviousSatEnabled;
+    if (!options.keepSatellite) satEnabled = mapTapPreviousSatEnabled;
     mapTapPreviousSatEnabled = null;
   }
   document.body.classList.remove('maptap');
