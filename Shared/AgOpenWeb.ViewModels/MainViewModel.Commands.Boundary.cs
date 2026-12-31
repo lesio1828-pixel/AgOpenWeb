@@ -468,8 +468,16 @@ public partial class MainViewModel
     /// </summary>
     public void RemoteCreateBoundaryFromMapPoints(System.Collections.Generic.IReadOnlyList<(double E, double N)> points, bool obstacle = false)
     {
-        if (points.Count < 3 || !IsFieldOpen || string.IsNullOrEmpty(CurrentFieldName))
+        if (points.Count < 3)
+        {
+            ReportFailure("Geoportal boundary was not saved: the parcel outline has fewer than 3 points");
             return;
+        }
+        if (!IsFieldOpen || string.IsNullOrEmpty(CurrentFieldName))
+        {
+            ReportFailure("Open or create a field before saving the Geoportal parcel boundary");
+            return;
+        }
         if (obstacle && !OuterBoundaryForInner()) return;
         try
         {
