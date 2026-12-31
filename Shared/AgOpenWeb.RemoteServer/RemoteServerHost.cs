@@ -480,8 +480,17 @@ public sealed class RemoteServerHost
                 string body = await reply.Content.ReadAsStringAsync().ConfigureAwait(false);
                 var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                 if (lines.Length < 2 || !int.TryParse(lines[0].Trim(), NumberStyles.Integer,
-                    CultureInfo.InvariantCulture, out int status) || status != 0)
-                    return GeoportalError(404, "No parcel found at the selected map point.");
+                    CultureInfo.InvariantCulture, out int status))
+                    return GeoportalError(502, "ULDK returned an unrecognized response: "
+                        + body.Trim().Replace("\\r", " ").Replace("\\n", " ")[..Math.Min(240,
+                            body.Trim().Replace("\\r", " ").Replace("\\n", " ").Length)]);
+                if (status != 0)
+                {
+                    string detail = string.Join(" ", lines.Skip(1)).Trim();
+                    if (detail.Length > 180) detail = detail[..180];
+                    return GeoportalError(404, "ULDK status " + status.ToString(CultureInfo.InvariantCulture)
+                        + (detail.Length > 0 ? ": " + detail : " — no parcel at this point"));
+                }
 
                 var ring = ParseUldkOuterRing(string.Join(" ", lines.Skip(1)));
                 if (ring.Count < 3)
