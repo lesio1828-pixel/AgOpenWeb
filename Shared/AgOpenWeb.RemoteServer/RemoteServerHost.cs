@@ -436,9 +436,21 @@ public sealed class RemoteServerHost
                     || Math.Abs(e) > 100000 || Math.Abs(n) > 100000)
                     return GeoportalError(400, "Invalid map position");
 
-                var plane = state.Field.LocalPlane;
-                if (plane is null)
-                    return GeoportalError(409, "Map reference is not ready. Wait for a GPS fix and try again.");
+                // Geoportal is a cadastral map tool, not a GPS function. Keep its
+                // projection independent from the tractor's live LocalPlane so it can
+                // identify parcels before a GPS fix is available.
+                const double geoportalOriginLat = 52.7568;
+                const double geoportalOriginLon = 22.1236;
+                var fieldOriginValid = double.IsFinite(state.Field.OriginLatitude)
+                    && double.IsFinite(state.Field.OriginLongitude)
+                    && Math.Abs(state.Field.OriginLatitude) > 0.001
+                    && Math.Abs(state.Field.OriginLongitude) > 0.001;
+                var plane = state.Field.LocalPlane
+                    ?? new AgOpenWeb.Models.Base.LocalPlane(
+                        new AgOpenWeb.Models.Base.Wgs84(
+                            fieldOriginValid ? state.Field.OriginLatitude : geoportalOriginLat,
+                            fieldOriginValid ? state.Field.OriginLongitude : geoportalOriginLon),
+                        new AgOpenWeb.Models.Field.SharedFieldProperties());
 
                 var tap = plane.ConvertGeoCoordToWgs84(new GeoCoord(n, e));
                 string xy = tap.Longitude.ToString("R", CultureInfo.InvariantCulture) + ","
