@@ -220,3 +220,17 @@
    implicit/by connection order; this is the read-only role indicator. */
 #sb-role { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
   color: var(--text-muted); font: 600 14px system-ui, sans-serif; }
+
+
+/* Geoportal parcel replacement: a separate body-level modal, above every map surface. */
+.geoportal-confirm { position: fixed; inset: 0; z-index: 10000; display: flex;
+  align-items: flex-start; justify-content: center; padding: 60px 12px 12px;
+  box-sizing: border-box; background: rgba(0,0,0,0.48); pointer-events: auto; }
+.geoportal-confirm-card { width: min(420px, calc(100vw - 24px)); box-sizing: border-box;
+  padding: 18px; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--panel); box-shadow: 0 10px 40px rgba(0,0,0,0.65);
+  display: flex; flex-direction: column; gap: 12px; pointer-events: auto; }
+.geoportal-confirm-title { color: var(--text); font: 700 18px system-ui, sans-serif; text-align: center; }
+.geoportal-confirm-message { color: var(--text-2); font: 500 14px/1.5 system-ui, sans-serif; text-align: center; }
+.geoportal-confirm-buttons { display: flex; gap: 10px; margin-top: 4px; }
+.geoportal-confirm-buttons .dlg-btn { min-height: 46px; touch-action: manipulation; }
