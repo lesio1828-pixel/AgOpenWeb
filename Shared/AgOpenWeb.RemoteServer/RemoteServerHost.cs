@@ -209,7 +209,7 @@ public sealed class RemoteServerHost
             var (x, y, zoom) = QuadkeyToTile(quadkey);
             var url = "https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMTS/StandardResolution"
                 + $"?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTOFOTOMAPA&STYLE=default"
-                + $"&TILEMATRIXSET=EPSG:3857&TILEMATRIX={zoom}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg";
+                + $"&TILEMATRIXSET=EPSG:3857&TILEMATRIX=EPSG:3857:{zoom}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg";
             using var request = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, url);
             request.Headers.UserAgent.ParseAdd("AgOpenWeb/1.0");
             using var response = await _tileHttp.SendAsync(request).ConfigureAwait(false);
@@ -1230,8 +1230,8 @@ public sealed class RemoteServerHost
             bool valid = quadkey.Length is > 0 and <= 23;
             foreach (var c in quadkey) if (c is < '0' or > '3') { valid = false; break; }
             if (!valid) return SimpleWebServer.Response.NotFound;
-            // 404 = Bing has no tile here (the client falls back to a coarser one);
-            // 502 = the fetch failed (the client asks again later).
+            // 404 = neither imagery provider has a tile (the client tries a coarser one);
+            // 502 = both requests failed (the client asks again later).
             var (reply, bytes) = await FetchSatTileReplyAsync(quadkey).ConfigureAwait(false);
             if (reply == TileReply.NoTile) return SimpleWebServer.Response.NotFound;
             if (bytes is null) return new SimpleWebServer.Response(502, "text/plain", "tile fetch failed"u8.ToArray());
