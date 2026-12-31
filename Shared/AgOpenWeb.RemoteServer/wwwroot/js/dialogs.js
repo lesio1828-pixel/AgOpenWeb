@@ -15,7 +15,9 @@ function openDialog(cardId) {
 }
 function closeDialog() {
   hideKeyboard();
-  dialogHost.classList.remove('open'); _confirmCb = null; _confirmBack = null;
+  dialogHost.classList.remove('open');
+  document.getElementById('dlg-confirm').classList.remove('sticky');
+  _confirmCb = null; _confirmBack = null;
 }
 // Lower the Android soft keyboard via the native bridge (window.agnative, wired by the Android
 // head to InputMethodManager). No-op on iOS/desktop, where blur() already dismisses.
@@ -42,11 +44,13 @@ document.addEventListener('focusout', e => {
 });
 // Shared confirm (instead of the browser's confirm()). Transparent light-dismiss scrim (backdrop tap / Cancel = no
 // action); Confirm runs the callback. Hosted in the dialog host (now a transparent leaf).
-function showConfirm(title, message, onConfirm, onBack) {
+function showConfirm(title, message, onConfirm, onBack, sticky = false) {
   _confirmCb = onConfirm || null;
   _confirmBack = onBack || null;
   document.getElementById('dlgc-title').textContent = title || tr('Confirm');
   document.getElementById('dlgc-msg').textContent = message || '';
+  // Map-pick confirmations must not be dismissed by the same map surface underneath.
+  document.getElementById('dlg-confirm').classList.toggle('sticky', !!sticky);
   openDialog('dlg-confirm');
 }
 dialogHost.querySelector('.dlg-backdrop').addEventListener('pointerdown', e => {
