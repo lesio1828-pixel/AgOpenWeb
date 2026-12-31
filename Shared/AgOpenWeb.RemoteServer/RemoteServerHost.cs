@@ -16,6 +16,11 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 using System.Security.Cryptography;
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using AgOpenWeb.Models;
 using SkiaSharp;
 using AgOpenWeb.Models.State;
 using AgOpenWeb.Services;
@@ -416,6 +421,57 @@ public sealed class RemoteServerHost
 
         var server = new SimpleWebServer(port);
 
+
+        // ULDK parcel lookup: convert the map tap to WGS84, fetch the parcel outer ring,
+        // then return local E/N points for the existing boundary.fromMapPoints command.
+        server.MapPost("/api/geoportal/identify", 256, async req =>
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(req.Body);
+                if (!doc.RootElement.TryGetProperty("e", out var ev)
+                    || !doc.RootElement.TryGetProperty("n", out var nv)
+                    || !ev.TryGetDouble(out double e) || !nv.TryGetDouble(out double n)
+                    || !double.IsFinite(e) || !double.IsFinite(n)
+                    || Math.Abs(e) > 100000 || Math.Abs(n) > 100000)
+                    return GeoportalError(400, "Invalid map position");
+
+                var plane = state.Field.LocalPlane;
+                if (plane is null)
+                    return GeoportalError(409, "Map reference is not ready. Wait for a GPS fix and try again.");
+
+                var tap = plane.ConvertGeoCoordToWgs84(new GeoCoord(n, e));
+                string xy = tap.Longitude.ToString("R", CultureInfo.InvariantCulture) + ","
+                    + tap.Latitude.ToString("R", CultureInfo.InvariantCulture);
+                string url = "https://uldk.gugik.gov.pl/?request=GetParcelByXY&xy="
+                    + Uri.EscapeDataString(xy) + "&result=geom_wkt";
+                using var reply = await _uldkHttp.GetAsync(url).ConfigureAwait(false);
+                if (!reply.IsSuccessStatusCode)
+                    return GeoportalError(502, "ULDK service returned HTTP " + (int)reply.StatusCode);
+                string body = await reply.Content.ReadAsStringAsync().ConfigureAwait(false);
+                var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                if (lines.Length < 2 || !int.TryParse(lines[0].Trim(), NumberStyles.Integer,
+                    CultureInfo.InvariantCulture, out int status) || status != 0)
+                    return GeoportalError(404, "No parcel found at the selected map point.");
+
+                var ring = ParseUldkOuterRing(string.Join(" ", lines.Skip(1)));
+                if (ring.Count < 3)
+                    return GeoportalError(502, "ULDK returned an invalid parcel boundary.");
+                var points = ring.Select(p =>
+                {
+                    var local = plane.ConvertWgs84ToGeoCoord(new Wgs84(p.Lat, p.Lon));
+                    return new { e = local.Easting, n = local.Northing };
+                }).ToList();
+                if (points.Count > 2500)
+                    points = Enumerable.Range(0, 2500).Select(i => points[i * points.Count / 2500]).ToList();
+                return SimpleWebServer.Response.Text(JsonSerializer.Serialize(new { points }),
+                    "application/json", new[] { ("Cache-Control", "no-store") });
+            }
+            catch (JsonException) { return GeoportalError(400, "Invalid request data"); }
+            catch (TaskCanceledException) { return GeoportalError(504, "ULDK request timed out"); }
+            catch (Exception ex) { return GeoportalError(502, "Parcel lookup failed: " + ex.Message); }
+        });
+
         // The /ws receive loop's token is linked to the server's shutdown inside
         // SimpleWebServer, so StopAsync cancels connected browsers promptly.
         server.MapWebSocket("/ws", (socket, from, ct) => _ws.HandleAsync(socket, ct, from));
@@ -636,6 +692,35 @@ public sealed class RemoteServerHost
             return new WebImage(jpg, "image/jpeg");
         }
         catch { return null; }
+    }
+
+
+    private static readonly HttpClient _uldkHttp = new() { Timeout = TimeSpan.FromSeconds(15) };
+
+    private static SimpleWebServer.Response GeoportalError(int status, string message) =>
+        new(status, "application/json", Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = message })));
+
+    private static List<(double Lon, double Lat)> ParseUldkOuterRing(string wkt)
+    {
+        int start = wkt.IndexOf("((", StringComparison.Ordinal);
+        if (start < 0) return new();
+        start += 2;
+        int end = wkt.IndexOf(')', start);
+        if (end < 0) return new();
+        string ring = wkt[start..end];
+        const string number = @"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?";
+        var matches = Regex.Matches(ring, $@"({number})\s+({number})");
+        var points = new List<(double Lon, double Lat)>(matches.Count);
+        foreach (Match m in matches)
+        {
+            if (double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double lon)
+                && double.TryParse(m.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double lat)
+                && double.IsFinite(lon) && double.IsFinite(lat)
+                && lon >= -180 && lon <= 180 && lat >= -90 && lat <= 90)
+                points.Add((lon, lat));
+        }
+        if (points.Count > 1 && points[0] == points[^1]) points.RemoveAt(points.Count - 1);
+        return points;
     }
 
     private static SimpleWebServer.Response ClientFile(string file, string ext, string folder,
