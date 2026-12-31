@@ -395,11 +395,11 @@ document.getElementById('bm-drawinner').addEventListener('pointerdown', e => {
 document.getElementById('bm-accept').addEventListener('pointerdown', e => { e.stopPropagation(); lnCloseAll(); }); // edits are already saved
 document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
   e.stopPropagation();
-  lnCloseAll();
-  document.getElementById('modules-panel').hidden = true;
-  document.getElementById('agrochem-panel').hidden = true;
-  document.getElementById('magnum-panel').hidden = true;
-  document.getElementById('geoportal-panel').hidden = false;
+  const geoPanel = document.getElementById('geoportal-panel');
+  if (!geoPanel) return;
+  geoPanel.hidden = false;
+  document.getElementById('boundarymenu')?.classList.add('bm-geoportal-open');
+  window.setGeoportalMapVisible?.(true);
 });
 // Boundary player.
 document.getElementById('bp-back').addEventListener('pointerdown', e => { e.stopPropagation(); transport.send('boundary.refresh'); lnOpen('boundarymenu', 'ln-fieldtools', renderBoundaryMenu); });
