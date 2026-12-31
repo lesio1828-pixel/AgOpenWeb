@@ -395,8 +395,8 @@ document.getElementById('bm-drawinner').addEventListener('pointerdown', e => {
 document.getElementById('bm-accept').addEventListener('pointerdown', e => {
   e.stopPropagation();
   // lnCloseAll deliberately keeps this panel open during map-picking. OK is an
-  // explicit exit, so end the pending pick first; otherwise the button appears dead.
-  if (document.body.classList.contains('maptap')) endMapTap();
+  // explicit exit, so end the pending pick first; keep the Geoportal satellite layer visible.
+  if (document.body.classList.contains('maptap')) endMapTap({ keepSatellite: true });
   lnCloseAll();
 }); // edits are already saved
 // Boundary player.
