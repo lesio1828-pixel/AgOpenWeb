@@ -17,6 +17,8 @@ function closeDialog() {
   hideKeyboard();
   dialogHost.classList.remove('open');
   document.getElementById('dlg-confirm').classList.remove('sticky');
+  dialogHost.style.zIndex = '';
+  dialogHost.querySelector('.dlg-backdrop').style.pointerEvents = '';
   _confirmCb = null; _confirmBack = null;
 }
 // Lower the Android soft keyboard via the native bridge (window.agnative, wired by the Android
@@ -51,7 +53,14 @@ function showConfirm(title, message, onConfirm, onBack, sticky = false) {
   document.getElementById('dlgc-title').textContent = title || tr('Confirm');
   document.getElementById('dlgc-msg').textContent = message || '';
   // Map-pick confirmations must not be dismissed by the same map surface underneath.
-  document.getElementById('dlg-confirm').classList.toggle('sticky', !!sticky);
+  const card = document.getElementById('dlg-confirm');
+  const backdrop = dialogHost.querySelector('.dlg-backdrop');
+  card.classList.toggle('sticky', !!sticky);
+  // Geoportal confirmation is a modal decision, not a map light-dismiss prompt.
+  // Raise the whole host above map/tool overlays and make the scrim transparent to
+  // pointer events so the card itself remains the only interactive surface.
+  dialogHost.style.zIndex = sticky ? '80' : '';
+  backdrop.style.pointerEvents = sticky ? 'none' : '';
   openDialog('dlg-confirm');
 }
 dialogHost.querySelector('.dlg-backdrop').addEventListener('pointerdown', e => {
