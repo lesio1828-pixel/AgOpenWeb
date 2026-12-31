@@ -463,7 +463,12 @@ function askGeoportalReplace(arg) {
   buttons.append(cancel, confirm);
   card.append(title, message, buttons);
   overlay.append(card);
-  overlay.addEventListener('pointerdown', e => e.stopPropagation());
+  // Isolate the confirmation from the map's window-level gesture handlers.
+  // In particular, pointerup must not bubble to map-input.js: a stale map gesture
+  // can otherwise consume the confirmation tap on touch devices.
+  for (const type of ['pointerdown', 'pointerup', 'pointermove', 'pointercancel', 'click']) {
+    overlay.addEventListener(type, e => e.stopPropagation());
+  }
   cancel.addEventListener('pointerdown', e => {
     e.preventDefault(); e.stopPropagation();
     overlay.remove();
