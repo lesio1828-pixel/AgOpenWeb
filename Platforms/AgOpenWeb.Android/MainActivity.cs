@@ -2,7 +2,7 @@
 // Copyright (C) 2024-2025 AgOpenWeb Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-using System;
+using System;\nusing System.Linq;
 using System.Threading.Tasks;
 using Android.App;
 using Android.Content;
@@ -440,6 +440,50 @@ public class MainActivity : Activity
     }
 
     private LauncherWebChromeClient? _chromeClient;
+    private const int GeoLocationPermissionRequest = 1002;
+    private GeolocationPermissions.ICallback? _pendingGeoLocationCallback;
+    private string? _pendingGeoLocationOrigin;
+
+    // WebView geolocation is used to centre Geoportal when no field origin is loaded.
+    internal void RequestWebGeolocation(string? origin, GeolocationPermissions.ICallback? callback)
+    {
+        if (callback == null) return;
+        var uri = System.Uri.TryCreate(origin, UriKind.Absolute, out var parsed) ? parsed : null;
+        if (uri == null || (uri.Host != "localhost" && uri.Host != "127.0.0.1"))
+        {
+            callback.Invoke(origin ?? string.Empty, false, false);
+            return;
+        }
+
+        bool fine = CheckSelfPermission(global::Android.Manifest.Permission.AccessFineLocation) == Permission.Granted;
+        bool coarse = CheckSelfPermission(global::Android.Manifest.Permission.AccessCoarseLocation) == Permission.Granted;
+        if (fine || coarse)
+        {
+            callback.Invoke(origin, true, false);
+            return;
+        }
+
+        _pendingGeoLocationCallback?.Invoke(_pendingGeoLocationOrigin ?? string.Empty, false, false);
+        _pendingGeoLocationCallback = callback;
+        _pendingGeoLocationOrigin = origin;
+        RequestPermissions(new[]
+        {
+            global::Android.Manifest.Permission.AccessFineLocation,
+            global::Android.Manifest.Permission.AccessCoarseLocation
+        }, GeoLocationPermissionRequest);
+    }
+
+    public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Permission[] grantResults)
+    {
+        base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != GeoLocationPermissionRequest) return;
+        bool granted = grantResults.Any(x => x == Permission.Granted);
+        var callback = _pendingGeoLocationCallback;
+        var origin = _pendingGeoLocationOrigin ?? string.Empty;
+        _pendingGeoLocationCallback = null;
+        _pendingGeoLocationOrigin = null;
+        callback?.Invoke(origin, granted, false);
+    }
 
     // The system file picker's answer (bug report attachments) goes back to the page.
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
