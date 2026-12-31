@@ -190,8 +190,10 @@ function startMapTap(cfg) {
   const tbUp = document.getElementById('draw-toolbar').classList.contains('show');
   document.getElementById('maptap-cancel').classList.toggle('show', !tbUp);
 }
-window.startMapTap = startMapTap;
-window.endMapTap = endMapTap;
+if (typeof window !== 'undefined') {
+  window.startMapTap = startMapTap;
+  window.endMapTap = endMapTap;
+}
 function endMapTap() {
   mapTap = null;
   document.body.classList.remove('maptap');
