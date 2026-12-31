@@ -535,6 +535,15 @@
   });
   const geoPanel = document.getElementById('geoportal-panel');
   const geoStatus = document.getElementById('geoportal-status');
+  function syncGeoportalGpsWarning(status) {
+    if (!geoPanel || geoPanel.hidden) return;
+    if (status?.gpsLost) {
+      geoStatus.textContent = 'Brak sygnału GPS. Sprawdź odbiornik i połączenie; możesz wyszukać miejscowość, aby ustawić mapę bez GPS.';
+    } else if (geoStatus.textContent.startsWith('Brak sygnału GPS.')) {
+      geoStatus.textContent = 'Sygnał GPS został przywrócony.';
+    }
+  }
+  window.addEventListener('agopenweb:status', event => syncGeoportalGpsWarning(event.detail));
   const geoResults = document.getElementById('geoportal-results');
   const geoTransfer = document.getElementById('geoportal-transfer');
   let geoportalFound = [];
@@ -582,6 +591,7 @@
     e.stopPropagation();
     if (!canHideAgrochemDuringSpray()) return;
     endMapTap(); modules.hidden = true; panel.hidden = true; agroPanel.hidden = true; geoPanel.hidden = false; window.setGeoportalMapVisible?.(true);
+    syncGeoportalGpsWarning({ gpsLost: document.getElementById('gpslost')?.classList.contains('show') });
     // With no field loaded, the scene has no geographic origin. Seed the map
     // from the device location so the aerial layer has valid coordinates.
     if ((!Number.isFinite(originLat) || !Number.isFinite(originLon) || (originLat === 0 && originLon === 0))
