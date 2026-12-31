@@ -70,6 +70,33 @@ public class BoundaryRecorderPageTests
         Assert.That(transport, Does.Contain("recordingObstacle"), "decoded from the Boundary frame");
     }
 
+    [Test]
+    public void Geoportal_button_uses_the_existing_map_tap_and_boundary_pipeline()
+    {
+        var html = Html();
+        var js = File.ReadAllText(Path.Combine(WwwRoot(), "js", "field-builder.js"));
+        var host = File.ReadAllText(Path.Combine(WwwRoot(), "..", "RemoteServerHost.cs"));
+
+        Assert.That(html, Does.Contain("id=\"bm-geoportal\""));
+        Assert.That(js, Does.Contain("startMapTap(").And.Contain("Tap the parcel to download its boundary"));
+        Assert.That(js, Does.Contain("fetch('/api/geoportal/identify'"));
+        Assert.That(js, Does.Contain("transport.send('boundary.fromMapPoints|' + arg)"));
+        Assert.That(host, Does.Contain("/api/geoportal/identify"));
+        Assert.That(host, Does.Contain("request=GetParcelByXY"));
+        Assert.That(host, Does.Contain("result=geom_wkt"));
+    }
+
+    [Test]
+    public void Geoportal_requires_a_ready_map_reference_and_reports_a_missing_parcel()
+    {
+        var host = File.ReadAllText(Path.Combine(WwwRoot(), "..", "RemoteServerHost.cs"));
+
+        Assert.That(host, Does.Contain("state.Field.LocalPlane"));
+        Assert.That(host, Does.Contain("Map reference is not ready"));
+        Assert.That(host, Does.Contain("No parcel found at the selected map point"));
+        Assert.That(host, Does.Contain("ULDK request timed out"));
+    }
+
     private static string Words(string html, string id)
     {
         var b = Regex.Match(html, "<button id=\"" + id + "\"[^>]*>(.*?)</button>", RegexOptions.Singleline);
