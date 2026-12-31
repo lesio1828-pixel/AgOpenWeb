@@ -487,7 +487,8 @@ function askGeoportalReplace(arg) {
 // returned outline through the same command used by the normal Draw-on-Map flow.
 document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
   e.stopPropagation();
-  if (!requireField()) return;
+  // Geoportal creates the first boundary, so it must work even when no field
+  // boundary is loaded yet. Do not gate parcel picking on requireField().
   // Keep the Geoportal panel available while picking and after identification.
   // The panel is not a modal, so it must not cover the map or the parcel result.
   startMapTap({
