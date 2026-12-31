@@ -428,10 +428,14 @@ for (const b of document.querySelectorAll('.ln-closex'))
 document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
   e.stopPropagation();
   if (!requireField()) return;
+  // Close the boundary tool panel before entering map-pick mode. Leaving it open
+  // underneath the host's parcel confirmation made the two surfaces overlap on tablets.
+  lnCloseAll();
   startMapTap({
     hint: 'Tap the parcel to download its boundary',
     onTap: async (east, north) => {
       endMapTap();
+      lnCloseAll();
       showToast('Downloading parcel boundary…');
       try {
         const response = await fetch('/api/geoportal/identify', {
