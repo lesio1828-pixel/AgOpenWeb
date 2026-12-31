@@ -176,6 +176,7 @@ public class MainActivity : Activity
         var web = new WebView(this);
         var s = web.Settings;
         s.JavaScriptEnabled = true;
+        s.SetGeolocationEnabled(true); // allow navigator.geolocation in the localhost Geoportal page
         s.DomStorageEnabled = true;
         s.MediaPlaybackRequiresUserGesture = false; // alarms must sound before the first tap
         s.LoadWithOverviewMode = true;
