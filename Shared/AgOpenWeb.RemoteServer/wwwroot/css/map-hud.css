@@ -225,7 +225,7 @@ body.fs-on #sb-role { margin-left: 75px; }
 .rf-panel .rf-step { width: 96px; display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 14px; }
 .rf-panel .rf-step input { width: 58px; font-size: 18px; }
 .rf-panel .rf-glyph { font: 700 44px system-ui, sans-serif; color: var(--text); }
-#maptap-cancel { position: fixed; top: calc(var(--bar-bottom) + 56px); left: calc(50% + var(--map-dx)); transform: translateX(-50%);
+#maptap-cancel { position: fixed; top: calc(var(--bar-bottom) + 150px); left: calc(50% + var(--map-dx)); transform: translateX(-50%);
   display: none; z-index: 41; padding: 8px 22px; border-radius: 999px; cursor: pointer;
   border: 1px solid rgba(230,120,110,0.7); background: rgba(52,22,20,0.94); color: #f3c4bd;
   font: 700 14px system-ui, sans-serif; box-shadow: 0 2px 10px rgba(0,0,0,0.4); }
