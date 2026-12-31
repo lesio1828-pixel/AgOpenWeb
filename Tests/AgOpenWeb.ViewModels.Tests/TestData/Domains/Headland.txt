@@ -1,5 +1,6 @@
 # Headland: what each step changed in the view model and in the field's files.
 # Made by DomainCharacterizationTests (AGOPENWEB_UPDATE_DOMAINS=1); do not edit by hand.
+== open the field
   files: HeadlandSegments.json#cdf5f925 field.geojson#b4253355
 == a whole-boundary piece is not point-edited
 == a line piece along the south edge
