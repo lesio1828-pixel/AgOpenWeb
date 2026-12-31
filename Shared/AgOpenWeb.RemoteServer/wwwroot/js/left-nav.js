@@ -17,7 +17,9 @@ const LN_NAV_PANELS = ['screenalerts', 'tools', 'rollcorr', 'fieldtools', 'field
 // the header (Back / ✕).
 // The bug report panel too: leave it open while driving and press the button the
 // moment a problem shows, since the dump holds only the last 60 s of GPS data.
-const NO_SCRIM = new Set(['smartwas', 'recpath', 'boundaryplayer', 'fieldbuilder', 'bugreport', 'ntripsettings', 'ntripprofiles', 'ntripeditor']);
+// Boundary menu stays non-modal so map-based boundary tools (including Geoportal parcel picking)
+// can receive map taps without the light-dismiss scrim closing the control panel.
+const NO_SCRIM = new Set(['smartwas', 'recpath', 'boundarymenu', 'boundaryplayer', 'fieldbuilder', 'bugreport', 'ntripsettings', 'ntripprofiles', 'ntripeditor']);
 const lnScrim = document.getElementById('ln-scrim');
 // The panels whose settings belong to the vehicle and implement profiles.
 const PROFILE_PANELS = ['vehiclecfg', 'toolcfg', 'autosteercfg'];
