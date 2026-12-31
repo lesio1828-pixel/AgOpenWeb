@@ -421,3 +421,34 @@ for (const b of document.querySelectorAll('.ln-back'))
 // NTRIP chain Back/X buttons (which need parent-aware nav) keep their own handlers.
 for (const b of document.querySelectorAll('.ln-closex'))
   b.addEventListener('pointerdown', e => { e.stopPropagation(); lnCloseAll(); });
+
+
+// Geoportal: one map tap identifies the cadastral parcel via ULDK and sends its
+// returned outline through the same command used by the normal Draw-on-Map flow.
+document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
+  e.stopPropagation();
+  if (!requireField()) return;
+  startMapTap({
+    hint: 'Tap the parcel to download its boundary',
+    onTap: async (east, north) => {
+      endMapTap();
+      showToast('Downloading parcel boundary…');
+      try {
+        const response = await fetch('/api/geoportal/identify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          cache: 'no-store',
+          body: JSON.stringify({ e: east, n: north })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || ('HTTP ' + response.status));
+        if (!result.points || result.points.length < 3) throw new Error('ULDK returned no parcel outline');
+        const arg = result.points.map(p => p.e + ',' + p.n).join(';');
+        transport.send('boundary.fromMapPoints|' + arg);
+        showToast('Parcel boundary downloaded');
+      } catch (err) {
+        showToast('Geoportal: ' + (err && err.message ? err.message : 'download failed'));
+      }
+    }
+  });
+});
