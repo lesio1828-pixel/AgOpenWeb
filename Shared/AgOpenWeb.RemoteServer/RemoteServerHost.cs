@@ -567,7 +567,16 @@ public sealed class RemoteServerHost
                     "&result=id,voivodeship,county,commune,region,parcel,geom_wkt&srid=4326";
                 var body = await GeoportalHttp.GetStringAsync(url).ConfigureAwait(false);
                 var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                if (lines.Length < 2 || !int.TryParse(lines[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) || count <= 0)
+                // ULDK status protocol: first line "0" means SUCCESS, not a result count.
+                // A successful parcel lookup returns one or more data rows after that status.
+                if (lines.Length == 0 ||
+                    !int.TryParse(lines[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out var statusCode))
+                    throw new ArgumentException("ULDK zwrócił nieprawidłową odpowiedź: " + body.Trim());
+                if (statusCode != 0)
+                    throw new ArgumentException(lines.Length > 1
+                        ? "ULDK: " + string.Join(" ", lines.Skip(1))
+                        : "ULDK odrzucił zapytanie (kod " + statusCode.ToString(CultureInfo.InvariantCulture) + ").");
+                if (lines.Length < 2)
                     throw new ArgumentException("Nie znaleziono działki w miejscu wskazanym na mapie.");
                 var results = new List<object>();
                 foreach (var line in lines.Skip(1))
