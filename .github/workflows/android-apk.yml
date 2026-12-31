@@ -83,6 +83,7 @@ jobs:
           cp "${apks[0]}" release/AgOpen-Web-Final.apk
 
       - name: Publish signed APK to GitHub Releases
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: geoportal-download-latest
