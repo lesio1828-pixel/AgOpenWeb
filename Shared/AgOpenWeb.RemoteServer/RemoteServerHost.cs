@@ -429,16 +429,21 @@ public sealed class RemoteServerHost
             try
             {
                 using var doc = JsonDocument.Parse(req.Body);
-                if (!doc.RootElement.TryGetProperty("e", out var ev)
+                // A request may identify a parcel either from a map tap (local E/N)
+                // or from the live GPS fix (WGS84 latitude/longitude).
+                bool hasGps = doc.RootElement.TryGetProperty("lat", out var latEl)
+                    && doc.RootElement.TryGetProperty("lon", out var lonEl)
+                    && latEl.TryGetDouble(out double gpsLat) && lonEl.TryGetDouble(out double gpsLon)
+                    && double.IsFinite(gpsLat) && double.IsFinite(gpsLon)
+                    && Math.Abs(gpsLat) <= 90 && Math.Abs(gpsLon) <= 180;
+                double e = 0, n = 0;
+                if (!hasGps && (!doc.RootElement.TryGetProperty("e", out var ev)
                     || !doc.RootElement.TryGetProperty("n", out var nv)
-                    || !ev.TryGetDouble(out double e) || !nv.TryGetDouble(out double n)
+                    || !ev.TryGetDouble(out e) || !nv.TryGetDouble(out n)
                     || !double.IsFinite(e) || !double.IsFinite(n)
-                    || Math.Abs(e) > 100000 || Math.Abs(n) > 100000)
-                    return GeoportalError(400, "Invalid map position");
+                    || Math.Abs(e) > 100000 || Math.Abs(n) > 100000))
+                    return GeoportalError(400, "Invalid map or GPS position");
 
-                // Geoportal is a cadastral map tool, not a GPS function. Keep its
-                // projection independent from the tractor's live LocalPlane so it can
-                // identify parcels before a GPS fix is available.
                 const double geoportalOriginLat = 52.7568;
                 const double geoportalOriginLon = 22.1236;
                 var fieldOriginValid = double.IsFinite(state.Field.OriginLatitude)
@@ -452,7 +457,9 @@ public sealed class RemoteServerHost
                             fieldOriginValid ? state.Field.OriginLongitude : geoportalOriginLon),
                         new AgOpenWeb.Models.SharedFieldProperties());
 
-                var tap = plane.ConvertGeoCoordToWgs84(new GeoCoord(n, e));
+                var tap = hasGps
+                    ? new Wgs84(gpsLat, gpsLon)
+                    : plane.ConvertGeoCoordToWgs84(new GeoCoord(n, e));
                 string xy = tap.Longitude.ToString("R", CultureInfo.InvariantCulture) + ","
                     + tap.Latitude.ToString("R", CultureInfo.InvariantCulture);
                 // ULDK expects exactly X,Y in the xy parameter; the coordinate system
