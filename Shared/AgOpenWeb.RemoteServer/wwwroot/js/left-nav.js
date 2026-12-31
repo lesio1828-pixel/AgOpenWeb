@@ -24,6 +24,11 @@ const lnScrim = document.getElementById('ln-scrim');
 // The panels whose settings belong to the vehicle and implement profiles.
 const PROFILE_PANELS = ['vehiclecfg', 'toolcfg', 'autosteercfg'];
 function lnCloseAll() {
+  // A map-pick is deliberately non-modal. Some host/map interactions can request a
+  // general panel close while the operator taps the map; keep the boundary controls
+  // visible until the pick is cancelled or completed.
+  const keepBoundaryForMapPick = document.body.classList.contains('maptap')
+    && document.getElementById('boundarymenu').classList.contains('open');
   if (PROFILE_PANELS.some(id => document.getElementById(id).classList.contains('open'))) {
     // A box still being typed in sends its value when it loses focus, after this tap: blur it
     // first so the value is in before the save (as Save Profile does).
@@ -32,7 +37,10 @@ function lnCloseAll() {
     if (cfgEditedSinceOpen) saveProfile();
   }
   cfgEditedSinceOpen = false;
-  for (const id of LN_NAV_PANELS) document.getElementById(id).classList.remove('open');
+  for (const id of LN_NAV_PANELS) {
+    if (id === 'boundarymenu' && keepBoundaryForMapPick) continue;
+    document.getElementById(id).classList.remove('open');
+  }
   lnScrim.classList.remove('open');
   document.getElementById('ln-screenalerts').classList.remove('active');
   document.getElementById('ln-vehicle').classList.remove('active');
