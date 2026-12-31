@@ -616,6 +616,29 @@
     }, 5000);
   });
   document.getElementById('geoportal-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); endMapTap(); geoPanel.hidden = true; window.setGeoportalMapVisible?.(false); });
+  const geoPlaceInput = document.getElementById('geoportal-place-search');
+  document.getElementById('geoportal-place-go')?.addEventListener('click', async event => {
+    event.stopPropagation();
+    const query = geoPlaceInput?.value?.trim();
+    if (!query) { geoStatus.textContent = 'Wpisz nazwę miejscowości.'; return; }
+    geoStatus.textContent = 'Wyszukiwanie miejscowości…';
+    try {
+      const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&country=Poland&q=' + encodeURIComponent(query);
+      const response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+      if (!response.ok) throw new Error('Usługa wyszukiwania zwróciła HTTP ' + response.status + '.');
+      const places = await response.json();
+      if (!Array.isArray(places) || !places.length) throw new Error('Nie znaleziono miejscowości. Sprawdź pisownię.');
+      const latitude = Number(places[0].lat), longitude = Number(places[0].lon);
+      if (!window.geoportalCenterAt?.(latitude, longitude)) throw new Error('Nie udało się ustawić centrum mapy.');
+      window.setGeoportalMapVisible?.(true);
+      geoStatus.textContent = 'Mapa ustawiona: ' + (places[0].display_name || query) + '. Możesz wskazać działkę palcem.';
+    } catch (error) {
+      geoStatus.textContent = 'Nie udało się wyszukać miejscowości: ' + (error?.message || error);
+    }
+  });
+  geoPlaceInput?.addEventListener('keydown', event => {
+    if (event.key === 'Enter') { event.preventDefault(); document.getElementById('geoportal-place-go')?.click(); }
+  });
   geoResults?.addEventListener('change', updateGeoActions);
   document.getElementById('geoportal-pick-map')?.addEventListener('click', e => {
     e.stopPropagation();
