@@ -2,7 +2,8 @@
 // Copyright (C) 2024-2025 AgOpenWeb Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-using System;\nusing System.Linq;
+using System;
+using System.Linq;
 using System.Threading.Tasks;
 using Android.App;
 using Android.Content;
