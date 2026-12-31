@@ -180,6 +180,7 @@ addEventListener('pointermove', e => {
 // s2w and calls onTap(e,n) (field metres). One mode at a time; the map stays pan/zoomable
 // (only a tap captures) so the operator can frame the view first. Esc / endMapTap() exits.
 let mapTap = null;
+let mapTapPreviousSatEnabled = null;
 // The touch Cancel control is not a map point. Stop its pointer sequence before
 // the window-level map gesture handler can treat it as a parcel tap.
 const mapTapCancel = document.getElementById('maptap-cancel');
@@ -194,6 +195,10 @@ if (mapTapCancel && typeof mapTapCancel.addEventListener === 'function') {
 }
 function startMapTap(cfg) {
   mapTap = cfg;
+  if (cfg.satellite) {
+    mapTapPreviousSatEnabled = satEnabled;
+    satEnabled = true;
+  }
   document.body.classList.add('maptap'); // crosshair cursor (CSS)
   const h = document.getElementById('maptap-hint');
   h.textContent = cfg.hint || tr('Tap the map'); h.classList.add('show');
@@ -204,6 +209,10 @@ function startMapTap(cfg) {
 }
 function endMapTap() {
   mapTap = null;
+  if (mapTapPreviousSatEnabled !== null) {
+    satEnabled = mapTapPreviousSatEnabled;
+    mapTapPreviousSatEnabled = null;
+  }
   document.body.classList.remove('maptap');
   document.getElementById('maptap-hint').classList.remove('show');
   document.getElementById('maptap-cancel').classList.remove('show'); // hide the touch-cancel pill
