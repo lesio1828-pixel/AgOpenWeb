@@ -492,6 +492,40 @@ function askGeoportalReplace(arg) {
 // Geoportal: one map tap identifies the cadastral parcel via ULDK and sends its
 // returned outline through the same command used by the normal Draw-on-Map flow.
 let geoportalLookupBusy = false;
+// Download the parcel containing the current live GPS position, without a map tap.
+document.getElementById('bm-geoportal-gps')?.addEventListener('pointerdown', async e => {
+  e.stopPropagation();
+  lnCloseAll();
+  const gps = statusBar;
+  const lat = gps && Number(gps.lat), lon = gps && Number(gps.lon);
+  if (!gps || !gps.gpsOk || !Number.isFinite(lat) || !Number.isFinite(lon)
+      || Math.abs(lat) < 0.001 || Math.abs(lon) < 0.001) {
+    showToast('Geoportal: brak aktualnej pozycji GPS');
+    return;
+  }
+  if (geoportalLookupBusy) return;
+  geoportalLookupBusy = true;
+  showToast('Geoportal: pobieranie działki z aktualnej pozycji GPS…');
+  try {
+    const response = await fetch('/api/geoportal/identify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify({ lat, lon })
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || ('HTTP ' + response.status));
+    if (!result.points || result.points.length < 3) throw new Error('ULDK returned no parcel outline');
+    const arg = result.points.map(p => p.e + ',' + p.n).join(';');
+    askGeoportalReplace(arg);
+  } catch (err) {
+    const message = 'Geoportal GPS: ' + (err && err.message ? err.message : 'download failed');
+    showToast(message);
+  } finally {
+    geoportalLookupBusy = false;
+  }
+});
+
 document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
   e.stopPropagation();
   // Geoportal creates the first boundary, so it must work even when no field
