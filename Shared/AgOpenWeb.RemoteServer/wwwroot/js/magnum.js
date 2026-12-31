@@ -598,6 +598,22 @@
           : 'Nie udało się ustalić położenia mapy. Sprawdź GPS urządzenia lub wczytaj pole.';
       }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
     }
+    // Surface tile/render diagnostics in the panel so a blank map can be diagnosed
+    // on a tablet without opening developer tools.
+    setTimeout(() => {
+      if (geoPanel.hidden || typeof window.getGeoportalMapDiagnostics !== 'function') return;
+      const d = window.getGeoportalMapDiagnostics();
+      if (d.ready) {
+        geoStatus.textContent = 'Mapa: pobrano ' + d.ready + ' kafelków; skala ' + d.pxPerM.toFixed(2) + ' px/m.';
+      } else if (!d.originLat || !d.originLon) {
+        geoStatus.textContent = 'Brak mapy: nieustalone współrzędne GPS. Zezwól na lokalizację lub wczytaj pole.';
+      } else if (!d.canvasReady || !d.contextReady) {
+        geoStatus.textContent = 'Brak mapy: renderer mapy nie jest gotowy (CanvasKit/WebGL).';
+      } else {
+        geoStatus.textContent = 'Brak kafelków mapy: żądania ' + d.tiles + ', wczytywane ' + d.loading
+          + ', bez zdjęć ' + d.noTile + ', błędy ' + d.failed + '. Sprawdź połączenie z internetem.';
+      }
+    }, 5000);
   });
   document.getElementById('geoportal-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); endMapTap(); geoPanel.hidden = true; window.setGeoportalMapVisible?.(false); });
   geoResults?.addEventListener('change', updateGeoActions);
