@@ -99,11 +99,11 @@ public sealed class GeoportalPageTests
     [Test]
     public void Geometry_area_sums_disconnected_components_and_subtracts_holes()
     {
-        var js = File.ReadAllText(Path.Combine(WwwRoot(), "js", "magnum.js"));
-        var area = js.Split("function geoportalGeometryAreaHa(wkt)", 2)[1]
-            .Split("const agAreaInput", 2)[0];
+        var area = File.ReadAllText(Path.Combine(WwwRoot(), "js", "geoportal-area.js"));
 
-        Assert.That(area, Does.Contain("splitGeoportalPolygonComponents(wkt)"));
+        Assert.That(area, Does.Contain("function splitPolygonComponents(wkt)"));
+        Assert.That(area, Does.Contain("function geometryAreaHa(wkt)"));
+        Assert.That(area, Does.Contain("const components = splitPolygonComponents(wkt)"));
         Assert.That(area, Does.Contain("total += Math.max(0, rings[0] - rings.slice(1).reduce"));
         Assert.That(area, Does.Contain("return Number.isFinite(total) && total > 0 ? total : null"));
     }
