@@ -99,7 +99,8 @@ public class BoundaryRecorderPageTests
         Assert.That(host, Does.Contain("fieldOriginValid ? state.Field.OriginLongitude : geoportalOriginLon"));
         Assert.That(scene, Does.Contain("? f.OriginLatitude : 52.7568"));
         Assert.That(scene, Does.Contain("? f.OriginLongitude : 22.1236"));
-        Assert.That(host, Does.Contain("No parcel found at the selected map point"));
+        Assert.That(host, Does.Contain("ULDK status "));
+        Assert.That(host, Does.Contain("ULDK returned an unrecognized response: "));
         Assert.That(host, Does.Contain("ULDK request timed out"));
     }
 
