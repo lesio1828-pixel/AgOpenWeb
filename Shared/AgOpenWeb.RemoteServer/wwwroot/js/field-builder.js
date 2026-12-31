@@ -315,12 +315,12 @@ document.getElementById('bm-delete').addEventListener('pointerdown', e => {
 // the list, the first entry the outer boundary and any later one an inner
 // (FormBoundaryPlayer.cs:140, FormMap.cs:193, FormBoundary.cs:372). Asking before a drive
 // around or a drawing, and keeping the obstacles when the outer boundary is replaced, are ours.
-function askReplaceOuter(go) {
+function askReplaceOuter(go, sticky = false) {
   const hasOuter = !!(boundary && boundary.items.some(it => it.boundaryType === 'Outer'));
   if (!hasOuter) { go(); return; }
   showConfirm(tr('Replace the outer boundary?'),
     tr('This field already has an outer boundary, and the new one takes its place. For an obstacle inside the field use the button with the +.'),
-    go);
+    go, null, sticky);
 }
 document.getElementById('bm-buildtracks').addEventListener('pointerdown', e => {
   e.stopPropagation(); askReplaceOuter(() => transport.send('boundary.buildFromTracks'));
@@ -453,7 +453,7 @@ document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
         askReplaceOuter(() => {
           transport.send('boundary.fromMapPoints|' + arg);
           showToast('Parcel boundary downloaded');
-        });
+        }, true);
       } catch (err) {
         showToast('Geoportal: ' + (err && err.message ? err.message : 'download failed'));
       }
