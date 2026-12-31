@@ -492,6 +492,7 @@ document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
   // underneath the host's parcel confirmation made the two surfaces overlap on tablets.
   lnCloseAll();
   startMapTap({
+    satellite: true,
     hint: 'Tap the parcel to download its boundary',
     onTap: async (east, north) => {
       endMapTap();
