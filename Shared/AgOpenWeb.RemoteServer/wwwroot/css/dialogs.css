@@ -8,6 +8,10 @@
   justify-content: center; z-index: 50; }
 #dialoghost.open { display: flex; }
 #dialoghost .dlg-backdrop { position: absolute; inset: 0; background: transparent; }
+/* Geoportal replacement confirmation: keep the card above the map and its scrim.
+   The operator must explicitly choose Cancel or Confirm; map taps cannot dismiss it. */
+#dialoghost .dlg-card.sticky { position: relative; z-index: 2; pointer-events: auto; }
+#dialoghost:has(.dlg-card.open.sticky) .dlg-backdrop { pointer-events: none; }
 .dlg-msg { color: var(--text-2); font: 500 14px system-ui, sans-serif; line-height: 1.5;
   text-align: center; margin-bottom: 4px; }
 .dlg-card { position: relative; margin-top: 60px; min-width: 320px; max-width: 380px;
