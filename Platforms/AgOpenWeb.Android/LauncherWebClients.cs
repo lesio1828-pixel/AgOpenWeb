@@ -106,7 +106,10 @@ internal sealed class LauncherWebChromeClient : WebChromeClient
     public override void OnGeolocationPermissionsShowPrompt(string? origin, GeolocationPermissions.ICallback? callback)
     {
         // Only the app's own localhost page may request device location.
-        _activity.RequestWebGeolocation(origin, callback);
+        if (_activity is MainActivity mainActivity)
+            mainActivity.RequestWebGeolocation(origin, callback);
+        else
+            callback?.Invoke(origin ?? string.Empty, false, false);
     }
 
     public override bool OnShowFileChooser(WebView? webView, IValueCallback? filePathCallback, FileChooserParams? fileChooserParams)
