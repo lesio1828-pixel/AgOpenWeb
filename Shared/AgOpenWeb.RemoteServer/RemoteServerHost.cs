@@ -446,11 +446,11 @@ public sealed class RemoteServerHost
                     && Math.Abs(state.Field.OriginLatitude) > 0.001
                     && Math.Abs(state.Field.OriginLongitude) > 0.001;
                 var plane = state.Field.LocalPlane
-                    ?? new AgOpenWeb.Models.Base.LocalPlane(
-                        new AgOpenWeb.Models.Base.Wgs84(
+                    ?? new AgOpenWeb.Models.LocalPlane(
+                        new AgOpenWeb.Models.Wgs84(
                             fieldOriginValid ? state.Field.OriginLatitude : geoportalOriginLat,
                             fieldOriginValid ? state.Field.OriginLongitude : geoportalOriginLon),
-                        new AgOpenWeb.Models.Field.SharedFieldProperties());
+                        new AgOpenWeb.Models.SharedFieldProperties());
 
                 var tap = plane.ConvertGeoCoordToWgs84(new GeoCoord(n, e));
                 string xy = tap.Longitude.ToString("R", CultureInfo.InvariantCulture) + ","
