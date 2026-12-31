@@ -488,15 +488,13 @@ function askGeoportalReplace(arg) {
 document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
   e.stopPropagation();
   if (!requireField()) return;
-  // Close the boundary tool panel before entering map-pick mode. Leaving it open
-  // underneath the host's parcel confirmation made the two surfaces overlap on tablets.
-  lnCloseAll();
+  // Keep the Geoportal panel available while picking and after identification.
+  // The panel is not a modal, so it must not cover the map or the parcel result.
   startMapTap({
     satellite: true,
     hint: 'Tap the parcel to download its boundary',
     onTap: async (east, north) => {
-      endMapTap();
-      lnCloseAll();
+      endMapTap({ keepSatellite: true });
       showToast('Downloading parcel boundary…');
       try {
         const response = await fetch('/api/geoportal/identify', {
