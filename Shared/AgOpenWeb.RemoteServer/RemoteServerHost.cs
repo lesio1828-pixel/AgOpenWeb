@@ -458,9 +458,15 @@ public sealed class RemoteServerHost
                             fieldOriginValid ? state.Field.OriginLongitude : geoportalOriginLon),
                         new AgOpenWeb.Models.SharedFieldProperties());
 
+                // A map tap is already expressed in the field's world E/N coordinates.
+                // Convert it without drift compensation: compensation belongs to vehicle
+                // positioning and must not move a user-selected cadastral lookup point.
+                // Keep the original plane for converting the returned parcel ring back to E/N.
+                var mapTapPlane = new AgOpenWeb.Models.LocalPlane(
+                    plane.Origin, new AgOpenWeb.Models.SharedFieldProperties());
                 var tap = hasGps
                     ? new Wgs84(gpsLat, gpsLon)
-                    : plane.ConvertGeoCoordToWgs84(new GeoCoord(n, e));
+                    : mapTapPlane.ConvertGeoCoordToWgs84(new GeoCoord(n, e));
                 string xy = tap.Longitude.ToString("R", CultureInfo.InvariantCulture) + ","
                     + tap.Latitude.ToString("R", CultureInfo.InvariantCulture);
                 // ULDK expects exactly X,Y in the xy parameter; the coordinate system
