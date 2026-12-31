@@ -608,31 +608,13 @@
     geoTransfer.disabled = count === 0;
     window.setGeoportalMapGeometries?.(geoportalFound.filter(x => geoSelectedIds().includes(x.parcelId)));
   }
-  document.getElementById('module-geoportal')?.addEventListener('pointerdown', e => {
-    e.stopPropagation();
-    if (!canHideAgrochemDuringSpray()) return;
-    endMapTap(); modules.hidden = true; panel.hidden = true; agroPanel.hidden = true; geoPanel.hidden = false; window.setGeoportalMapVisible?.(true);
-    syncGeoportalGpsWarning();
-    // With no field loaded, the scene has no geographic origin. Seed the map
-    // from the device location so the aerial layer has valid coordinates.
-    if ((!Number.isFinite(originLat) || !Number.isFinite(originLon) || (originLat === 0 && originLon === 0))
-        && navigator.geolocation && typeof window.geoportalCenterAt === 'function') {
-      geoStatus.textContent = 'Ustalanie położenia mapy z GPS urządzenia…';
-      navigator.geolocation.getCurrentPosition(position => {
-        const { latitude, longitude } = position.coords;
-        if (window.geoportalCenterAt(latitude, longitude)) {
-          geoStatus.textContent = 'Mapa ustawiona według lokalizacji urządzenia. Dotknij działki, aby ją wybrać.';
-        }
-      }, error => {
-        geoStatus.textContent = error.code === 1
-          ? 'Brak zgody na lokalizację urządzenia. Zezwól przeglądarce na dostęp do lokalizacji, aby wyświetlić mapę bez wczytanego pola.'
-          : 'Nie udało się ustalić położenia mapy. Sprawdź GPS urządzenia lub wczytaj pole.';
-      }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
-    }
-    // Refresh tile diagnostics after the map has had time to request imagery.
-    setTimeout(diagnoseGeoportalMap, 5000);
+  // Geoportal is now opened from Draw's boundary tools, not from the Modules overlay.
+  // Keep the existing place search, ULDK selection and transfer workflow here.
+  document.getElementById('geoportal-close')?.addEventListener('pointerdown', e => {
+    e.stopPropagation(); endMapTap(); geoPanel.hidden = true;
+    document.getElementById('boundarymenu')?.classList.remove('bm-geoportal-open');
+    window.setGeoportalMapVisible?.(false);
   });
-  document.getElementById('geoportal-close')?.addEventListener('pointerdown', e => { e.stopPropagation(); endMapTap(); geoPanel.hidden = true; window.setGeoportalMapVisible?.(false); });
   const geoPlaceInput = document.getElementById('geoportal-place-search');
   document.getElementById('geoportal-place-go')?.addEventListener('click', async event => {
     event.stopPropagation();
@@ -663,9 +645,19 @@
     if (event.key === 'Enter') { event.preventDefault(); document.getElementById('geoportal-place-go')?.click(); }
   });
   geoResults?.addEventListener('change', updateGeoActions);
+  function reopenGeoportalDrawPanel() {
+    const menu = document.getElementById('boundarymenu');
+    if (!menu) return;
+    if (typeof lnOpen === 'function' && typeof renderBoundaryMenu === 'function')
+      lnOpen('boundarymenu', 'ln-fieldtools', renderBoundaryMenu);
+    menu.classList.add('bm-geoportal-open');
+    geoPanel.hidden = false;
+  }
   document.getElementById('geoportal-pick-map')?.addEventListener('click', e => {
     e.stopPropagation();
     geoStatus.textContent = 'Dotknij mapy wewnątrz działki, którą chcesz dodać.';
+    // Hide the Draw panel while picking so the entire map is available to touch.
+    if (typeof lnCloseAll === 'function') lnCloseAll();
     window.startMapTap({
       hint: 'Wskaż działkę na mapie',
       onTap: async (east, north) => {
@@ -708,6 +700,7 @@
         } catch (error) {
           geoStatus.textContent = 'Błąd identyfikacji działki: ' + error.message;
         }
+        reopenGeoportalDrawPanel();
       }
     });
   });
@@ -833,7 +826,10 @@
           ? 'Pobranie geometrii nie powiodło się: ' + geometryWarning + '. Wpisz powierzchnię ręcznie.'
           : 'Nie udało się wiarygodnie obliczyć powierzchni z geometrii. Wpisz ją ręcznie.');
     }
-    geoPanel.hidden = true; window.setGeoportalMapVisible?.(false); agroPanel.hidden = false;
+    geoPanel.hidden = true;
+    document.getElementById('boundarymenu')?.classList.remove('bm-geoportal-open');
+    if (typeof lnCloseAll === 'function') lnCloseAll();
+    window.setGeoportalMapVisible?.(false); agroPanel.hidden = false;
     refreshAgroHistory();
   });
   close.addEventListener('pointerdown', e => {
