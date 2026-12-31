@@ -425,10 +425,10 @@ for (const b of document.querySelectorAll('.ln-closex'))
 
 // Geoportal replacement decision — independent of the shared dialog host.
 // Mounted directly under <body> so map panels, tool drawers and modal hosts cannot cover it.
-function askGeoportalReplace(pointsArg) {
+function askGeoportalReplace(arg) {
   const hasOuter = !!(boundary && boundary.items.some(it => it.boundaryType === 'Outer'));
   const apply = () => {
-    transport.send('boundary.fromMapPoints|' + pointsArg);
+    transport.send('boundary.fromMapPoints|' + arg);
     showToast('Parcel boundary downloaded');
   };
   if (!hasOuter) { apply(); return; }
