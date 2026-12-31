@@ -248,8 +248,12 @@ public sealed class SceneProjector : System.IDisposable
 
         return new SceneDto(
             version,
-            f.OriginLatitude,
-            f.OriginLongitude,
+            (double.IsFinite(f.OriginLatitude) && double.IsFinite(f.OriginLongitude)
+                && Math.Abs(f.OriginLatitude) > 0.001 && Math.Abs(f.OriginLongitude) > 0.001)
+                    ? f.OriginLatitude : 52.7568,
+            (double.IsFinite(f.OriginLatitude) && double.IsFinite(f.OriginLongitude)
+                && Math.Abs(f.OriginLatitude) > 0.001 && Math.Abs(f.OriginLongitude) > 0.001)
+                    ? f.OriginLongitude : 22.1236,
             f.FieldName,
             f.ActiveField != null,
             boundaries,
