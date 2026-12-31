@@ -455,8 +455,11 @@ public sealed class RemoteServerHost
                 var tap = plane.ConvertGeoCoordToWgs84(new GeoCoord(n, e));
                 string xy = tap.Longitude.ToString("R", CultureInfo.InvariantCulture) + ","
                     + tap.Latitude.ToString("R", CultureInfo.InvariantCulture);
+                // ULDK expects exactly X,Y in the xy parameter; the coordinate system
+                // is supplied separately through srid. Appending ",4326" to xy
+                // makes the point malformed and causes a false "no parcel" result.
                 string url = "https://uldk.gugik.gov.pl/?request=GetParcelByXY&xy="
-                    + Uri.EscapeDataString(xy + ",4326") + "&srid=4326&result=geom_wkt";
+                    + Uri.EscapeDataString(xy) + "&srid=4326&result=geom_wkt";
                 using var reply = await _uldkHttp.GetAsync(url).ConfigureAwait(false);
                 if (!reply.IsSuccessStatusCode)
                     return GeoportalError(502, "ULDK service returned HTTP " + (int)reply.StatusCode);
