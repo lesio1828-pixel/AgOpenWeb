@@ -535,15 +535,21 @@
   });
   const geoPanel = document.getElementById('geoportal-panel');
   const geoStatus = document.getElementById('geoportal-status');
-  function syncGeoportalGpsWarning(status) {
-    if (!geoPanel || geoPanel.hidden) return;
-    if (status?.gpsLost) {
-      geoStatus.textContent = 'Brak sygnału GPS. Sprawdź odbiornik i połączenie; możesz wyszukać miejscowość, aby ustawić mapę bez GPS.';
-    } else if (geoStatus.textContent.startsWith('Brak sygnału GPS.')) {
-      geoStatus.textContent = 'Sygnał GPS został przywrócony.';
+  function syncGeoportalGpsWarning() {
+    if (!geoPanel || geoPanel.hidden || !geoStatus) return;
+    const now = performance.now();
+    const statusFresh = now - latestAgroStatusAt < 2000;
+    const tickFresh = now - latestAgroTickAt < 1500;
+    const fixOk = Number(latestAgroStatus?.fixQuality) > 0 && Number(latestAgroTick?.fix) > 0;
+    const lost = !statusFresh || !tickFresh || !fixOk;
+    if (lost) {
+      geoStatus.textContent = 'BRAK POPRAWNEGO SYGNAŁU GPS. Sprawdź odbiornik i połączenie. Możesz wyszukać miejscowość, aby ustawić mapę bez GPS.';
+    } else if (geoStatus.textContent.startsWith('BRAK POPRAWNEGO SYGNAŁU GPS.')) {
+      geoStatus.textContent = 'Sygnał GPS został przywrócony. Możesz pobrać działkę pod GPS.';
     }
   }
-  window.addEventListener('agopenweb:status', event => syncGeoportalGpsWarning(event.detail));
+  window.addEventListener('agopenweb:status', syncGeoportalGpsWarning);
+  window.addEventListener('agopenweb:tick', syncGeoportalGpsWarning);
   const geoResults = document.getElementById('geoportal-results');
   const geoTransfer = document.getElementById('geoportal-transfer');
   let geoportalFound = [];
@@ -591,7 +597,7 @@
     e.stopPropagation();
     if (!canHideAgrochemDuringSpray()) return;
     endMapTap(); modules.hidden = true; panel.hidden = true; agroPanel.hidden = true; geoPanel.hidden = false; window.setGeoportalMapVisible?.(true);
-    syncGeoportalGpsWarning({ gpsLost: document.getElementById('gpslost')?.classList.contains('show') });
+    syncGeoportalGpsWarning();
     // With no field loaded, the scene has no geographic origin. Seed the map
     // from the device location so the aerial layer has valid coordinates.
     if ((!Number.isFinite(originLat) || !Number.isFinite(originLon) || (originLat === 0 && originLon === 0))
