@@ -565,6 +565,26 @@
   }
   window.addEventListener('agopenweb:status', syncGeoportalGpsWarning);
   window.addEventListener('agopenweb:tick', syncGeoportalGpsWarning);
+  window.activateGeoportalFromDraw = function () {
+    window.setGeoportalMapVisible?.(true);
+    syncGeoportalGpsWarning();
+    // With no field loaded, seed the map from the device location, as the former
+    // standalone Geoportal entry did. Place search remains available without GPS.
+    if ((!Number.isFinite(originLat) || !Number.isFinite(originLon) || (originLat === 0 && originLon === 0))
+        && navigator.geolocation && typeof window.geoportalCenterAt === 'function') {
+      geoStatus.textContent = 'Ustalanie położenia mapy z GPS urządzenia…';
+      navigator.geolocation.getCurrentPosition(position => {
+        const { latitude, longitude } = position.coords;
+        if (window.geoportalCenterAt(latitude, longitude))
+          geoStatus.textContent = 'Mapa ustawiona według lokalizacji urządzenia. Dotknij działki, aby ją wybrać.';
+      }, error => {
+        geoStatus.textContent = error.code === 1
+          ? 'Brak zgody na lokalizację urządzenia. Możesz wyszukać miejscowość bez GPS.'
+          : 'Nie udało się ustalić położenia mapy. Wyszukaj miejscowość lub wczytaj pole.';
+      }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 });
+    }
+    setTimeout(diagnoseGeoportalMap, 5000);
+  };
   const geoResults = document.getElementById('geoportal-results');
   const geoTransfer = document.getElementById('geoportal-transfer');
   let geoportalFound = [];
