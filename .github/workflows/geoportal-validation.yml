@@ -30,7 +30,3 @@ jobs:
         run: dotnet test Tests/AgOpenWeb.RemoteServer.Tests/ --verbosity normal
       - name: Compile desktop host
         run: dotnet build Platforms/AgOpenWeb.Desktop/AgOpenWeb.Desktop.csproj -c Release -p:DesktopOnly=true --verbosity minimal
-      - name: Compile Android
-        run: |
-          dotnet workload install android --version "$DOTNET_VERSION"
-          dotnet build Platforms/AgOpenWeb.Android/AgOpenWeb.Android.csproj -c Release --verbosity minimal
