@@ -491,20 +491,21 @@ function askGeoportalReplace(arg) {
 
 // Geoportal: one map tap identifies the cadastral parcel via ULDK and sends its
 // returned outline through the same command used by the normal Draw-on-Map flow.
+let geoportalLookupBusy = false;
 document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
   e.stopPropagation();
   // Geoportal creates the first boundary, so it must work even when no field
   // boundary is loaded yet. Do not gate parcel picking on requireField().
-  // Close the boundary menu before map-picking. It occupies the left map area
-  // on touch screens; leaving it open makes the map appear unresponsive.
   lnCloseAll();
+  geoportalLookupBusy = false;
   startMapTap({
     satellite: true,
     hint: 'Tap the parcel to download its boundary',
     onTap: async (east, north) => {
-      // Disarm further map taps but leave the map and status pill visible until
-      // ULDK responds; previously the whole pick UI vanished before the request.
-      endMapTap({ keepSatellite: true, keepHint: true });
+      // Keep the actual map-tap capture armed until ULDK answers. Keeping only
+      // the hint visible is not enough: it left the picker disarmed on touch.
+      if (geoportalLookupBusy) return;
+      geoportalLookupBusy = true;
       const hint = document.getElementById('maptap-hint');
       if (hint) { hint.textContent = 'Downloading parcel boundary…'; hint.classList.add('show'); }
       try {
@@ -519,12 +520,12 @@ document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
         if (!result.points || result.points.length < 3) throw new Error('ULDK returned no parcel outline');
         const arg = result.points.map(p => p.e + ',' + p.n).join(';');
         endMapTap({ keepSatellite: true });
-        // Geoportal uses its own top-level confirmation. The shared dialog host can
-        // be covered by map/tool stacking contexts on touch devices.
         askGeoportalReplace(arg);
       } catch (err) {
         endMapTap({ keepSatellite: true });
         showToast('Geoportal: ' + (err && err.message ? err.message : 'download failed'));
+      } finally {
+        geoportalLookupBusy = false;
       }
     }
   });
