@@ -12,6 +12,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 40
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -34,11 +35,13 @@ jobs:
         run: dotnet restore Platforms/AgOpenWeb.Android/AgOpenWeb.Android.csproj
 
       - name: Build and sign debug test APK
+        timeout-minutes: 30
         shell: bash
         run: |
           set -euo pipefail
           dotnet publish Platforms/AgOpenWeb.Android/AgOpenWeb.Android.csproj \
-            -c Debug -f net10.0-android -o publish/android
+            -c Debug -f net10.0-android -o publish/android \
+            --verbosity normal -bl:publish.binlog
           mapfile -t apks < <(find publish/android -type f -name '*.apk')
           if [[ ${#apks[@]} -eq 0 ]]; then
             echo "::error::No APK was produced"
@@ -93,6 +96,14 @@ jobs:
           make_latest: false
           files: release/AgOpen-Web-Final.apk
           fail_on_unmatched_files: true
+
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: AgOpenWeb-Android-build-diagnostics
+          path: publish.binlog
+          if-no-files-found: ignore
 
       - name: Upload debug test APK
         uses: actions/upload-artifact@v4
