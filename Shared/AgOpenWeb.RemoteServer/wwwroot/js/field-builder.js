@@ -522,8 +522,12 @@ document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
         endMapTap({ keepSatellite: true });
         askGeoportalReplace(arg);
       } catch (err) {
-        endMapTap({ keepSatellite: true });
-        showToast('Geoportal: ' + (err && err.message ? err.message : 'download failed'));
+        // A failed lookup must not cancel the parcel picker. Leave mapTap armed so
+        // the operator can tap another point or retry after a transient ULDK error.
+        const message = 'Geoportal: ' + (err && err.message ? err.message : 'download failed');
+        const hint = document.getElementById('maptap-hint');
+        if (hint) { hint.textContent = message + ' — tap the map to retry'; hint.classList.add('show'); }
+        showToast(message);
       } finally {
         geoportalLookupBusy = false;
       }
