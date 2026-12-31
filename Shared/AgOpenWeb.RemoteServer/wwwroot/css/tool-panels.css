@@ -97,3 +97,30 @@
 .bp-stat { display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .bp-statlbl { font-size: 12px; color: var(--text-dim); }
 .bp-statval { font-size: 18px; font-weight: 700; }
+
+/* Geoportal lives inside Draw's boundary tools. Keep this compact and translucent
+   so the satellite map remains visible; map-picking temporarily closes the panel. */
+#boundarymenu.bm-geoportal-open { width: min(430px, calc(100vw - 78px)); }
+#boundarymenu.bm-geoportal-open .bm-toolbar,
+#boundarymenu.bm-geoportal-open .bm-lhdr,
+#boundarymenu.bm-geoportal-open .bm-list,
+#boundarymenu.bm-geoportal-open > .sa-hint { display: none; }
+.geo-draw-panel {
+  position: relative; z-index: auto; box-sizing: border-box; width: 100%;
+  max-height: min(48vh, 390px); overflow: auto; padding: 8px;
+  background: rgba(20,25,31,.78); color: #f3f4f6;
+  border: 1px solid rgba(145,160,175,.55); border-radius: 9px;
+  box-shadow: 0 5px 18px rgba(0,0,0,.28); backdrop-filter: blur(5px);
+  font: 13px system-ui,sans-serif;
+}
+.geo-draw-panel[hidden] { display: none; }
+.geo-draw-panel header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:7px; font-size:15px; }
+.geo-draw-panel header button { flex:0 0 34px; min-height:32px; border:0; border-radius:6px; background:#374151; color:#fff; font-size:22px; }
+.geo-draw-panel .geo-form { gap:6px; }
+.geo-draw-panel .geo-form input,
+.geo-draw-panel .geo-form button { min-height:34px; padding:6px 8px; }
+.geo-draw-panel .geo-results { max-height: 13vh; }
+@media(max-width:600px) {
+  #boundarymenu.bm-geoportal-open { width: min(360px, calc(100vw - 70px)); }
+  .geo-draw-panel { max-height: 42vh; }
+}
