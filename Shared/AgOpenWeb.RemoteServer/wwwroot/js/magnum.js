@@ -604,7 +604,7 @@
   document.getElementById('geoportal-pick-map')?.addEventListener('click', e => {
     e.stopPropagation();
     geoStatus.textContent = 'Dotknij mapy wewnątrz działki, którą chcesz dodać.';
-    startMapTap({
+    window.startMapTap({
       hint: 'Wskaż działkę na mapie',
       onTap: async (east, north) => {
         endMapTap();
