@@ -504,6 +504,49 @@ public sealed class RemoteServerHost
         // stale copy in the WebView's HTTP cache silently runs old code after an app update.
         // Force a fresh fetch every load.
         var noStore = new[] { ("Cache-Control", "no-store") };
+        server.MapPost("/api/geoportal/search-place", 4 * 1024, async req =>
+        {
+            try
+            {
+                using var document = JsonDocument.Parse(req.Body);
+                if (!document.RootElement.TryGetProperty("query", out var queryElement) ||
+                    queryElement.ValueKind != JsonValueKind.String)
+                    throw new ArgumentException("Wpisz nazwę miejscowości.");
+                var query = queryElement.GetString()?.Trim() ?? string.Empty;
+                if (query.Length < 2 || query.Length > 120)
+                    throw new ArgumentException("Nazwa miejscowości musi mieć od 2 do 120 znaków.");
+
+                await NominatimGate.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    var wait = TimeSpan.FromSeconds(1) - (DateTimeOffset.UtcNow - _lastNominatimRequestUtc);
+                    if (wait > TimeSpan.Zero) await Task.Delay(wait).ConfigureAwait(false);
+                    var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&country=pl&countrycodes=pl&accept-language=pl&q=" +
+                        Uri.EscapeDataString(query);
+                    using var response = await NominatimHttp.GetAsync(url).ConfigureAwait(false);
+                    var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    _lastNominatimRequestUtc = DateTimeOffset.UtcNow;
+                    if (!response.IsSuccessStatusCode)
+                        throw new HttpRequestException("Nominatim zwrócił HTTP " + (int)response.StatusCode + ".");
+                    using var places = JsonDocument.Parse(body);
+                    if (places.RootElement.ValueKind != JsonValueKind.Array)
+                        throw new InvalidOperationException("Usługa wyszukiwania zwróciła nieprawidłowe dane.");
+                    var results = places.RootElement.EnumerateArray().Take(5).Select(place => new
+                    {
+                        lat = place.TryGetProperty("lat", out var lat) ? lat.GetString() : null,
+                        lon = place.TryGetProperty("lon", out var lon) ? lon.GetString() : null,
+                        display_name = place.TryGetProperty("display_name", out var name) ? name.GetString() : null
+                    }).ToArray();
+                    return SimpleWebServer.Response.Text(JsonSerializer.Serialize(results, new JsonSerializerOptions(JsonSerializerDefaults.Web)), "application/json", noStore);
+                }
+                finally { NominatimGate.Release(); }
+            }
+            catch (Exception ex) when (ex is ArgumentException or JsonException or InvalidOperationException or HttpRequestException or TaskCanceledException)
+            {
+                var error = new { error = ex is TaskCanceledException ? "Przekroczono czas wyszukiwania miejscowości." : ex.Message };
+                return new SimpleWebServer.Response(400, "application/json", System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(error)), noStore);
+            }
+        });
         server.MapPost("/api/geoportal/identify", 4 * 1024, async req =>
         {
             try
