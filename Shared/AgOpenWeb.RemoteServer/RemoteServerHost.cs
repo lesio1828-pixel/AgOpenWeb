@@ -444,7 +444,7 @@ public sealed class RemoteServerHost
                 string xy = tap.Longitude.ToString("R", CultureInfo.InvariantCulture) + ","
                     + tap.Latitude.ToString("R", CultureInfo.InvariantCulture);
                 string url = "https://uldk.gugik.gov.pl/?request=GetParcelByXY&xy="
-                    + Uri.EscapeDataString(xy) + "&result=geom_wkt";
+                    + Uri.EscapeDataString(xy + ",4326") + "&srid=4326&result=geom_wkt";
                 using var reply = await _uldkHttp.GetAsync(url).ConfigureAwait(false);
                 if (!reply.IsSuccessStatusCode)
                     return GeoportalError(502, "ULDK service returned HTTP " + (int)reply.StatusCode);
