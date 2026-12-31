@@ -481,9 +481,11 @@ public sealed class RemoteServerHost
                 var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                 if (lines.Length < 2 || !int.TryParse(lines[0].Trim(), NumberStyles.Integer,
                     CultureInfo.InvariantCulture, out int status))
-                    return GeoportalError(502, "ULDK returned an unrecognized response: "
-                        + body.Trim().Replace("\\r", " ").Replace("\\n", " ")[..Math.Min(240,
-                            body.Trim().Replace("\\r", " ").Replace("\\n", " ").Length)]);
+                {
+                    string responseText = body.Trim().Replace('\r', ' ').Replace('\n', ' ');
+                    if (responseText.Length > 240) responseText = responseText[..240];
+                    return GeoportalError(502, "ULDK returned an unrecognized response: " + responseText);
+                }
                 if (status != 0)
                 {
                     string detail = string.Join(" ", lines.Skip(1)).Trim();
