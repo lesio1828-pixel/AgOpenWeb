@@ -48,19 +48,35 @@ const SAT_FILL_LEVELS = 6, SAT_RETRY_MS = 15000;
 let geoportalMapVisible = false;
 window.setGeoportalMapVisible = visible => { geoportalMapVisible = !!visible; };
 const satTiles = new Map(); // "z/x/y" → { img, url, skImg, none, retryAt }
+// Read-only diagnostics for field reports: distinguish a missing map origin, tile-service
+// failures, empty provider coverage, and successful downloads that fail to reach the renderer.
+window.getGeoportalMapDiagnostics = () => {
+  let loading = 0, ready = 0, noTile = 0, failed = 0;
+  for (const tile of satTiles.values()) {
+    if (tile.loading) loading++;
+    if (tile.skImg || tile.img) ready++;
+    if (tile.none) noTile++;
+    if (tile.retryAt) failed++;
+  }
+  return { visible: geoportalMapVisible, originLat, originLon, camE, camN, pxPerM,
+    zoom: Number.isFinite(originLat) ? satZoom() : null,
+    tiles: satTiles.size, loading, ready, noTile, failed,
+    canvasReady: !!skSurface, contextReady: !!CK };
+};
 function loadSatTile(t, x, y, z) {
-  const retry = () => { t.retryAt = performance.now() + SAT_RETRY_MS; };
+  const retry = () => { t.loading = false; t.retryAt = performance.now() + SAT_RETRY_MS; };
   t.retryAt = 0;
+  t.loading = true;
   fetch('/sattile/' + tileQuadkey(x, y, z))
     .then(r => {
-      if (r.status === 404) { t.none = true; return null; }
+      if (r.status === 404) { t.loading = false; t.none = true; return null; }
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.blob();
     })
     .then(b => {
       if (!b) return;
       const im = new Image();
-      im.onload = () => { t.img = im; };
+      im.onload = () => { t.loading = false; t.img = im; };
       im.onerror = () => { URL.revokeObjectURL(im.src); retry(); };
       im.src = t.url = URL.createObjectURL(b);
     })
@@ -70,7 +86,7 @@ function getSatTile(x, y, z) {
   const key = z + '/' + x + '/' + y;
   let t = satTiles.get(key);
   if (!t) {
-    t = { img: null, url: null, skImg: null, none: false, retryAt: 0 };
+    t = { img: null, url: null, skImg: null, none: false, retryAt: 0, loading: false };
     satTiles.set(key, t);
     loadSatTile(t, x, y, z);
     if (satTiles.size > 500) {
