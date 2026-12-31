@@ -502,8 +502,11 @@ document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
     satellite: true,
     hint: 'Tap the parcel to download its boundary',
     onTap: async (east, north) => {
-      endMapTap({ keepSatellite: true });
-      showToast('Downloading parcel boundary…');
+      // Disarm further map taps but leave the map and status pill visible until
+      // ULDK responds; previously the whole pick UI vanished before the request.
+      endMapTap({ keepSatellite: true, keepHint: true });
+      const hint = document.getElementById('maptap-hint');
+      if (hint) { hint.textContent = 'Downloading parcel boundary…'; hint.classList.add('show'); }
       try {
         const response = await fetch('/api/geoportal/identify', {
           method: 'POST',
@@ -515,10 +518,12 @@ document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
         if (!response.ok) throw new Error(result.error || ('HTTP ' + response.status));
         if (!result.points || result.points.length < 3) throw new Error('ULDK returned no parcel outline');
         const arg = result.points.map(p => p.e + ',' + p.n).join(';');
+        endMapTap({ keepSatellite: true });
         // Geoportal uses its own top-level confirmation. The shared dialog host can
         // be covered by map/tool stacking contexts on touch devices.
         askGeoportalReplace(arg);
       } catch (err) {
+        endMapTap({ keepSatellite: true });
         showToast('Geoportal: ' + (err && err.message ? err.message : 'download failed'));
       }
     }
