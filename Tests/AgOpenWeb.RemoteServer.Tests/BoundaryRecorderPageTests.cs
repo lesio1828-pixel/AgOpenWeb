@@ -87,12 +87,18 @@ public class BoundaryRecorderPageTests
     }
 
     [Test]
-    public void Geoportal_requires_a_ready_map_reference_and_reports_a_missing_parcel()
+    public void Geoportal_uses_a_fallback_map_reference_without_GPS_and_reports_a_missing_parcel()
     {
         var host = File.ReadAllText(Path.Combine(WwwRoot(), "..", "RemoteServerHost.cs"));
+        var scene = File.ReadAllText(Path.Combine(WwwRoot(), "..", "SceneProjector.cs"));
 
         Assert.That(host, Does.Contain("state.Field.LocalPlane"));
-        Assert.That(host, Does.Contain("Map reference is not ready"));
+        Assert.That(host, Does.Contain("geoportalOriginLat = 52.7568"));
+        Assert.That(host, Does.Contain("geoportalOriginLon = 22.1236"));
+        Assert.That(host, Does.Contain("fieldOriginValid ? state.Field.OriginLatitude : geoportalOriginLat"));
+        Assert.That(host, Does.Contain("fieldOriginValid ? state.Field.OriginLongitude : geoportalOriginLon"));
+        Assert.That(scene, Does.Contain("? f.OriginLatitude : 52.7568"));
+        Assert.That(scene, Does.Contain("? f.OriginLongitude : 22.1236"));
         Assert.That(host, Does.Contain("No parcel found at the selected map point"));
         Assert.That(host, Does.Contain("ULDK request timed out"));
     }
