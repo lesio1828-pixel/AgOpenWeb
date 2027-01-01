@@ -31,7 +31,7 @@ function applyMapTheme() {
 let uiZoom = 1;
 let rectScale = 1;
 function applyUiScale(pct) {
-  const z = pct >= 100 && pct <= 200 ? pct / 100 : 1;
+  const z = Number.isFinite(Number(pct)) && Number(pct) >= 50 && Number(pct) <= 100 ? Number(pct) / 100 : 1;
   if (z === uiZoom) return;
   uiZoom = z;
   document.documentElement.style.setProperty('--ui-zoom', String(z));
