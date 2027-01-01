@@ -451,19 +451,17 @@ public sealed class RemoteServerHost
                     && double.IsFinite(state.Field.OriginLongitude)
                     && state.Field.OriginLatitude >= 49.0 && state.Field.OriginLatitude <= 55.0
                     && state.Field.OriginLongitude >= 14.0 && state.Field.OriginLongitude <= 24.0;
-                var plane = state.Field.LocalPlane
-                    ?? new AgOpenWeb.Models.LocalPlane(
-                        new AgOpenWeb.Models.Wgs84(
-                            fieldOriginValid ? state.Field.OriginLatitude : geoportalOriginLat,
-                            fieldOriginValid ? state.Field.OriginLongitude : geoportalOriginLon),
-                        new AgOpenWeb.Models.SharedFieldProperties());
-
-                // A map tap is already expressed in the field's world E/N coordinates.
-                // Convert it without drift compensation: compensation belongs to vehicle
-                // positioning and must not move a user-selected cadastral lookup point.
-                // Keep the original plane for converting the returned parcel ring back to E/N.
+                // The browser map uses the origin published by SceneProjector. Do not
+                // reuse state.Field.LocalPlane here: it can be stale or have a different
+                // origin from the one used to render the map, sending the tap to another
+                // country/parcel. Build one zero-drift plane from the exact map origin and
+                // use it for BOTH map-tap conversion and returned boundary coordinates.
+                var mapOrigin = new AgOpenWeb.Models.Wgs84(
+                    fieldOriginValid ? state.Field.OriginLatitude : geoportalOriginLat,
+                    fieldOriginValid ? state.Field.OriginLongitude : geoportalOriginLon);
                 var mapTapPlane = new AgOpenWeb.Models.LocalPlane(
-                    plane.Origin, new AgOpenWeb.Models.SharedFieldProperties());
+                    mapOrigin, new AgOpenWeb.Models.SharedFieldProperties());
+                var plane = mapTapPlane;
                 var tap = hasGps
                     ? new Wgs84(gpsLat, gpsLon)
                     : mapTapPlane.ConvertGeoCoordToWgs84(new GeoCoord(n, e));
