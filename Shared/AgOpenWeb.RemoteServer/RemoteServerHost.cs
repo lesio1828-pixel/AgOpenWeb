@@ -133,6 +133,31 @@ public sealed class RemoteServerHost
     private static readonly System.Net.Http.HttpClient _tileHttp =
         new() { Timeout = TimeSpan.FromSeconds(10) };
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> _tileCache = new();
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> _geoportalOrthoTileCache = new();
+
+    /// <summary>Fetches a GUGiK standard orthophoto WMTS tile in EPSG:3857.</summary>
+    internal static async System.Threading.Tasks.Task<byte[]?> FetchGeoportalOrthoTileAsync(int z, int x, int y)
+    {
+        string key = $"{z}/{x}/{y}";
+        if (_geoportalOrthoTileCache.TryGetValue(key, out var cached)) return cached;
+        try
+        {
+            string url = "https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMTS/StandardResolution"
+                + "?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0"
+                + "&LAYER=ORTOFOTOMAPA&STYLE=default&FORMAT=image/jpeg"
+                + "&TILEMATRIXSET=EPSG:3857"
+                + $"&TILEMATRIX=EPSG:3857:{z}&TILEROW={y}&TILECOL={x}";
+            using var response = await _tileHttp.GetAsync(url).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode) return null;
+            var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+            if (bytes.Length < 100 || !bytes.AsSpan(0, 2).SequenceEqual(new byte[] { 0xFF, 0xD8 }))
+                return null; // Reject WMTS XML exception documents instead of caching them as images.
+            if (_geoportalOrthoTileCache.Count > 1024) _geoportalOrthoTileCache.Clear();
+            _geoportalOrthoTileCache[key] = bytes;
+            return bytes;
+        }
+        catch { return null; }
+    }
 
     /// <summary>What Bing said about one tile.</summary>
     internal enum TileReply { Tile, NoTile, Failed }
@@ -629,20 +654,24 @@ public sealed class RemoteServerHost
                                  : SimpleWebServer.Response.NotFound;
         });
 
-        // Satellite tile proxy (Phase MT — Draw boundary on map). Quadkey-addressed,
-        // served same-origin (no CORS taint) + hard browser cache.
-        server.MapGetPrefix("/sattile/", async quadkey =>
+        // GUGiK national orthophoto WMTS proxy. XYZ coordinates use the service's
+        // EPSG:3857 tile matrix, matching the map renderer's Web Mercator tile grid.
+        server.MapGetPrefix("/geotile/", async tile =>
         {
-            bool valid = quadkey.Length is > 0 and <= 23;
-            foreach (var c in quadkey) if (c is < '0' or > '3') { valid = false; break; }
-            if (!valid) return SimpleWebServer.Response.NotFound;
-            // 404 = Bing has no tile here (the client falls back to a coarser one);
-            // 502 = the fetch failed (the client asks again later).
-            var (reply, bytes) = await FetchSatTileReplyAsync(quadkey).ConfigureAwait(false);
-            if (reply == TileReply.NoTile) return SimpleWebServer.Response.NotFound;
-            if (bytes is null) return new SimpleWebServer.Response(502, "text/plain", "tile fetch failed"u8.ToArray());
+            var parts = tile.Split('/');
+            if (parts.Length != 3
+                || !int.TryParse(parts[0], out int z)
+                || !int.TryParse(parts[1], out int x)
+                || !int.TryParse(parts[2], out int y)
+                || z is < 0 or > 22
+                || x < 0 || y < 0 || x >= (1 << z) || y >= (1 << z))
+                return SimpleWebServer.Response.NotFound;
+
+            var bytes = await FetchGeoportalOrthoTileAsync(z, x, y).ConfigureAwait(false);
+            if (bytes is null)
+                return new SimpleWebServer.Response(502, "text/plain", "Geoportal orthophoto tile fetch failed"u8.ToArray());
             return SimpleWebServer.Response.Bytes(bytes, "image/jpeg",
-                new[] { ("Cache-Control", "public, max-age=604800") }); // a week
+                new[] { ("Cache-Control", "public, max-age=604800") });
         });
 
         // Bug report zips, as a download: the report is made on the host, and this is how it
