@@ -520,7 +520,6 @@ public sealed class RemoteServerHost
                 }
                 if (body.Length > 0)
                 {
-
                     var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                     if (lines.Length == 0 || !int.TryParse(lines[0].Trim(), NumberStyles.Integer,
                         CultureInfo.InvariantCulture, out int status))
@@ -528,27 +527,26 @@ public sealed class RemoteServerHost
                         string responseText = body.Trim().Replace('\r', ' ').Replace('\n', ' ');
                         if (responseText.Length > 180) responseText = responseText[..180];
                         failures.Add(coordinates + " => unrecognized response: " + responseText);
-                        continue;
                     }
-                    if (status != 0)
+                    else if (status != 0)
                     {
                         string detail = string.Join(" ", lines.Skip(1)).Trim();
                         if (detail.Length > 120) detail = detail[..120];
                         failures.Add(coordinates + " => status " + status.ToString(CultureInfo.InvariantCulture)
                             + (detail.Length > 0 ? ": " + detail : string.Empty));
-                        continue;
                     }
-                    if (lines.Length < 2)
+                    else if (lines.Length < 2)
                     {
                         failures.Add(coordinates + " => status 0, geometry missing");
-                        continue;
                     }
-
-                    var candidateRing = ParseUldkOuterRing(string.Join(" ", lines.Skip(1)));
-                    if (candidateRing.Count < 3)
-                        failures.Add(coordinates + " => invalid EPSG:2180 parcel geometry");
                     else
-                        ring = candidateRing;
+                    {
+                        var candidateRing = ParseUldkOuterRing(string.Join(" ", lines.Skip(1)));
+                        if (candidateRing.Count < 3)
+                            failures.Add(coordinates + " => invalid EPSG:2180 parcel geometry");
+                        else
+                            ring = candidateRing;
+                    }
                 }
                 if (ring.Count < 3)
                 {
