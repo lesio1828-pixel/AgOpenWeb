@@ -6,8 +6,8 @@ using Android.Webkit;
 namespace AgroChem.Android;
 
 [Activity(Label = "AgroChem GPS", Theme = "@android:style/Theme.Material.Light.NoActionBar", MainLauncher = true,
-    ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation | Android.Content.PM.ConfigChanges.ScreenSize |
-                          Android.Content.PM.ConfigChanges.UiMode | Android.Content.PM.ConfigChanges.ScreenLayout)]
+    ConfigurationChanges = global::global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize |
+                          global::Android.Content.PM.ConfigChanges.UiMode | global::Android.Content.PM.ConfigChanges.ScreenLayout)]
 public sealed class MainActivity : Activity
 {
     private WebView? _web;
@@ -15,8 +15,8 @@ public sealed class MainActivity : Activity
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
-        Window?.SetStatusBarColor(Android.Graphics.Color.ParseColor("#10251c"));
-        Window?.SetNavigationBarColor(Android.Graphics.Color.ParseColor("#10251c"));
+        Window?.SetStatusBarColor(global::Android.Graphics.Color.ParseColor("#10251c"));
+        Window?.SetNavigationBarColor(global::Android.Graphics.Color.ParseColor("#10251c"));
         var web = new WebView(this);
         _web = web;
         web.Settings.JavaScriptEnabled = true;
@@ -28,7 +28,7 @@ public sealed class MainActivity : Activity
         web.Settings.UseWideViewPort = true;
         web.SetWebViewClient(new WebViewClient());
         web.SetWebChromeClient(new WebChromeClient());
-        web.SetBackgroundColor(Android.Graphics.Color.ParseColor("#101813"));
+        web.SetBackgroundColor(global::Android.Graphics.Color.ParseColor("#101813"));
         SetContentView(web);
         web.LoadUrl("file:///android_asset/index.html");
     }
