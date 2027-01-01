@@ -83,12 +83,11 @@ public class BoundaryRecorderPageTests
         Assert.That(js, Does.Contain("transport.send('boundary.fromMapPoints|' + arg)"));
         Assert.That(host, Does.Contain("/api/geoportal/identify"));
         Assert.That(host, Does.Contain("request=GetParcelByXY"));
-        Assert.That(host, Does.Contain("string latLon = tap.Latitude.ToString").And.Contain("string lonLat = tap.Longitude.ToString"), "both EPSG:4326 input axis orders are available");
-        Assert.That(host, Does.Contain("foreach (var coordinates in new[] { lonLat, latLon })"), "try both EPSG:4326 axis orders");
-        Assert.That(host, Does.Contain("unrecognized response: "), "retry the alternate axis order after malformed service replies");
-        Assert.That(host, Does.Contain("invalid parcel geometry"), "retry when the first response has unusable geometry");
-        Assert.That(host, Does.Contain("coordinates +").And.Contain("&srid=4326"), "the input xy declares EPSG:4326; srid selects the output geometry CRS");
-        Assert.That(host, Does.Contain("wktIsLonLat"), "returned WKT must handle either EPSG:4326 axis order");
+        Assert.That(host, Does.Contain("Wgs84ToPuwg1992(tap.Latitude, tap.Longitude)"), "map/GPS positions are transformed to the ULDK input CRS");
+        Assert.That(host, Does.Contain('xy + ",2180"').And.Contain("&srid=2180"), "the query explicitly uses the cadastral CRS");
+        Assert.That(host, Does.Contain("ParseUldkOuterRing"), "the returned WKT ring is parsed as projected coordinates");
+        Assert.That(host, Does.Contain("Puwg1992ToWgs84(p.X, p.Y)"), "EPSG:2180 geometry is transformed back before conversion to AgOpen local coordinates");
+        Assert.That(host, Does.Contain("x >= 100000 && x <= 900000 && y >= 0 && y <= 1000000"), "the parser validates plausible Polish PUWG 1992 coordinates");
         Assert.That(host, Does.Contain("result=geom_wkt"));
     }
 
@@ -134,8 +133,10 @@ public class BoundaryRecorderPageTests
         Assert.That(host, Does.Contain("fieldOriginValid ? state.Field.OriginLongitude : geoportalOriginLon"));
         Assert.That(scene, Does.Contain("? f.OriginLatitude : 52.7568"));
         Assert.That(scene, Does.Contain("? f.OriginLongitude : 22.1236"));
-        Assert.That(host, Does.Contain("ULDK lookup failed for both EPSG:4326 axis orders: "));
+        Assert.That(host, Does.Contain("ULDK EPSG:2180 lookup failed: "));
         Assert.That(host, Does.Contain("unrecognized response: "));
+        Assert.That(host, Does.Contain("Wgs84ToPuwg1992"));
+        Assert.That(host, Does.Contain("Puwg1992ToWgs84"));
         Assert.That(host, Does.Contain("ULDK request timed out"));
     }
 
