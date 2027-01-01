@@ -10,7 +10,7 @@ function renderSkia(canvas, rp) {
   canvas.scale(dpr, dpr); // work in CSS px so w2s + stroke widths match
   updateLineWidths(); // world-metre line weights × current zoom
   drawGroundTextureSk(canvas); // ground backdrop (under everything)
-  drawSatelliteSk(canvas); // Bing aerial underlay while drawing a boundary on map
+  drawSatelliteSk(canvas); // selected satellite base layer (GUGiK WMTS in Geoportal mode)
   drawImagerySk(canvas); // imagery overlays the ground where present
   drawCoverageSk(canvas);
   drawCoverageEdgeSk(canvas); // crisp vector perimeter over the raster (server-fed)

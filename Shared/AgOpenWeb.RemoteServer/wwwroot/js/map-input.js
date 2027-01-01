@@ -195,6 +195,7 @@ if (mapTapCancel && typeof mapTapCancel.addEventListener === 'function') {
 }
 function startMapTap(cfg) {
   mapTap = cfg;
+  geoportalMapMode = cfg.geoportal === true;
   if (cfg.satellite) {
     mapTapPreviousSatEnabled = satEnabled;
     satEnabled = true;
@@ -209,6 +210,7 @@ function startMapTap(cfg) {
 }
 function endMapTap(options = {}) {
   mapTap = null;
+  if (!options.keepSatellite) geoportalMapMode = false;
   // Geoportal keeps the satellite layer visible after identifying a parcel.
   // Other map-pick tools retain the previous behaviour unless explicitly requested.
   if (mapTapPreviousSatEnabled !== null) {

@@ -534,6 +534,7 @@ document.getElementById('bm-geoportal')?.addEventListener('pointerdown', e => {
   geoportalLookupBusy = false;
   startMapTap({
     satellite: true,
+    geoportal: true,
     hint: 'Tap the parcel to download its boundary',
     onTap: async (east, north) => {
       // Keep the actual map-tap capture armed until ULDK answers. Keeping only

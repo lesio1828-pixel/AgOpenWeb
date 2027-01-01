@@ -794,6 +794,9 @@ function drawGroundTextureSk(canvas) {
 }
 let skImagery = null, skImageryVer = null, skImageryMult = -1;
 function drawImagerySk(canvas) {
+  // Geoportal's WMTS orthophoto is the selected base layer. Do not paint the field's
+  // previously captured Bing aerial over it after a parcel tap.
+  if (geoportalMapMode) return;
   if (!imageryImg || !imageryRect) return;
   if (config && config.display && config.display.imageryVisible === false) return; // Screen & Alerts › Aerial Imagery (#500)
   // Quality button: scale the imagery LOD by DisplayResolutionMultiplier so the background

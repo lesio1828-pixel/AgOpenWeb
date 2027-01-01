@@ -105,6 +105,22 @@ public class BoundaryRecorderPageTests
         Assert.That(host, Does.Contain("TILEMATRIXSET=EPSG:3857"));
     }
 
+
+    [Test]
+    public void Geoportal_tap_hides_the_saved_Bing_aerial_until_another_map_tool_is_selected()
+    {
+        var core = File.ReadAllText(Path.Combine(WwwRoot(), "js", "core.js"));
+        var input = File.ReadAllText(Path.Combine(WwwRoot(), "js", "map-input.js"));
+        var draw = File.ReadAllText(Path.Combine(WwwRoot(), "js", "map-draw.js"));
+        var picker = File.ReadAllText(Path.Combine(WwwRoot(), "js", "field-builder.js"));
+
+        Assert.That(core, Does.Contain("let geoportalMapMode = false"));
+        Assert.That(picker, Does.Contain("geoportal: true"));
+        Assert.That(input, Does.Contain("geoportalMapMode = cfg.geoportal === true"));
+        Assert.That(input, Does.Contain("if (!options.keepSatellite) geoportalMapMode = false"));
+        Assert.That(draw, Does.Contain("if (geoportalMapMode) return"));
+    }
+
     [Test]
     public void Geoportal_uses_a_fallback_map_reference_without_GPS_and_reports_a_missing_parcel()
     {

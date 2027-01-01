@@ -91,7 +91,7 @@ function drawSatelliteSk(canvas) {
   const yMin = latToTileY(latN, z), yMax = latToTileY(latS, z); // y grows southward
   if ((xMax - xMin) > 40 || (yMax - yMin) > 40 || xMax < xMin || yMax < yMin) return; // sanity
   // A tile not drawn yet shows its nearest loaded ancestor, each drawn once and under
-  // the loaded tiles. Ancestors are only fetched for a tile Bing has none of; while a
+  // the loaded tiles. Ancestors are only fetched when WMTS has no tile; while a
   // tile loads, whatever is already cached stands in.
   const fill = new Map(), ready = [];
   for (let tx = xMin; tx <= xMax; tx++) for (let ty = yMin; ty <= yMax; ty++) {
