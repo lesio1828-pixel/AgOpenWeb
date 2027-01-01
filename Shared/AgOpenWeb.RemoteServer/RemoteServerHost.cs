@@ -482,44 +482,68 @@ public sealed class RemoteServerHost
                         throw new HttpRequestException("ULDK service returned HTTP " + (int)response.StatusCode);
                     return await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                 }
-                string body = await FetchUldk(latLon).ConfigureAwait(false);
-                var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                // ULDK returns the status on the first line. Error replies (for example -1)
-                // may contain only that line; require geometry only after status 0.
-                if (lines.Length == 0 || !int.TryParse(lines[0].Trim(), NumberStyles.Integer,
-                    CultureInfo.InvariantCulture, out int status))
+                // Try conventional GIS X,Y (longitude,latitude) first. ULDK may
+                // answer an axis-order mismatch with -1 OR with a service/XML error;
+                // neither response proves the other axis order is invalid. Always try
+                // the alternate order unless a complete, parseable parcel ring is found.
+                List<(double Lon, double Lat)> ring = new();
+                var failures = new List<string>(2);
+                foreach (var coordinates in new[] { lonLat, latLon })
                 {
-                    string responseText = body.Trim().Replace('\r', ' ').Replace('\n', ' ');
-                    if (responseText.Length > 240) responseText = responseText[..240];
-                    return GeoportalError(502, "ULDK returned an unrecognized response: " + responseText);
-                }
-                if (status == -1)
-                {
-                    // Retry with conventional GIS X,Y order (longitude,latitude).
-                    body = await FetchUldk(lonLat).ConfigureAwait(false);
-                    lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                    string body;
+                    try
+                    {
+                        body = await FetchUldk(coordinates).ConfigureAwait(false);
+                    }
+                    catch (HttpRequestException ex)
+                    {
+                        failures.Add(coordinates + " => " + ex.Message);
+                        continue;
+                    }
+
+                    var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                     if (lines.Length == 0 || !int.TryParse(lines[0].Trim(), NumberStyles.Integer,
-                        CultureInfo.InvariantCulture, out status))
+                        CultureInfo.InvariantCulture, out int status))
                     {
                         string responseText = body.Trim().Replace('\r', ' ').Replace('\n', ' ');
-                        if (responseText.Length > 240) responseText = responseText[..240];
-                        return GeoportalError(502, "ULDK returned an unrecognized response after axis-order retry: " + responseText);
+                        if (responseText.Length > 180) responseText = responseText[..180];
+                        failures.Add(coordinates + " => unrecognized response: " + responseText);
+                        continue;
                     }
-                }
-                if (status != 0)
-                {
-                    string detail = string.Join(" ", lines.Skip(1)).Trim();
-                    if (detail.Length > 180) detail = detail[..180];
-                    return GeoportalError(404, "ULDK status " + status.ToString(CultureInfo.InvariantCulture)
-                        + (detail.Length > 0 ? ": " + detail : " — no parcel at this point")
-                        + " (tried EPSG:4326 lat,lon=" + latLon + "; lon,lat=" + lonLat + ")");
-                }
-                if (lines.Length < 2)
-                    return GeoportalError(502, "ULDK status 0 but parcel geometry is missing.");
+                    if (status != 0)
+                    {
+                        string detail = string.Join(" ", lines.Skip(1)).Trim();
+                        if (detail.Length > 120) detail = detail[..120];
+                        failures.Add(coordinates + " => status " + status.ToString(CultureInfo.InvariantCulture)
+                            + (detail.Length > 0 ? ": " + detail : string.Empty));
+                        continue;
+                    }
+                    if (lines.Length < 2)
+                    {
+                        failures.Add(coordinates + " => status 0, geometry missing");
+                        continue;
+                    }
 
-                var ring = ParseUldkOuterRing(string.Join(" ", lines.Skip(1)));
+                    var candidateRing = ParseUldkOuterRing(string.Join(" ", lines.Skip(1)));
+                    if (candidateRing.Count < 3)
+                    {
+                        failures.Add(coordinates + " => invalid parcel geometry");
+                        continue;
+                    }
+
+                    ring = candidateRing;
+                    break;
+                }
                 if (ring.Count < 3)
-                    return GeoportalError(502, "ULDK returned an invalid parcel boundary.");
+                {
+                    string detail = string.Join("; ", failures);
+                    if (detail.Length > 420) detail = detail[..420];
+                    bool onlyNoParcel = failures.Count == 2
+                        && failures.All(x => x.Contains("status -1", StringComparison.Ordinal));
+                    return GeoportalError(onlyNoParcel ? 404 : 502,
+                        "ULDK lookup failed for both EPSG:4326 axis orders: " + detail);
+                }
+
                 var points = ring.Select(p =>
                 {
                     var local = plane.ConvertWgs84ToGeoCoord(new Wgs84(p.Lat, p.Lon));
