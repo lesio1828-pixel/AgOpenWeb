@@ -8,7 +8,7 @@ on:
       - 'Platforms/AgroChem.Android/**'
       - '.github/workflows/agrochem-android.yml'
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -43,6 +43,20 @@ jobs:
           unzip -t "${apks[0]}" >/dev/null
           mkdir -p release
           cp "${apks[0]}" release/AgroChem-GPS.apk
+      - name: Publish signed APK release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: agrochem-gps-beta-latest
+          target_commitish: ${{ github.sha }}
+          name: AgroChem GPS — Beta
+          body: |
+            Podpisany testowy APK samodzielnej aplikacji AgroChem GPS.
+            Build: ${{ github.sha }}
+            Pakiet: com.agrochem.gps
+          prerelease: true
+          make_latest: false
+          files: release/AgroChem-GPS.apk
+          fail_on_unmatched_files: true
       - uses: actions/upload-artifact@v4
         with:
           name: AgroChem-GPS-Android-APK
