@@ -27,7 +27,7 @@
   .cfg-cols2 { grid-template-columns: minmax(0, 1fr); }
   .cfg-diaggrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .sa-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sa-uiscale { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .sa-uiscale { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .fj-panel, .fj-panel * { min-width: 0; }
   .bm-toolbar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .bm-lhdr, .bm-row { grid-template-columns: 1.1fr 1fr 1fr .8fr; }
