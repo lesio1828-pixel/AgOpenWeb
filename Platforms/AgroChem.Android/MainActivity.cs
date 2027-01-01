@@ -23,6 +23,9 @@ public sealed class MainActivity : Activity
         web.Settings.DomStorageEnabled = true;
         web.Settings.AllowFileAccess = true;
         web.Settings.AllowContentAccess = true;
+#pragma warning disable CS0618
+        web.Settings.AllowUniversalAccessFromFileURLs = true;
+#pragma warning restore CS0618
         web.Settings.SetGeolocationEnabled(true);
         web.Settings.LoadWithOverviewMode = true;
         web.Settings.UseWideViewPort = true;
