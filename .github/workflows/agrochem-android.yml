@@ -1,28 +1,50 @@
-name: AgroChem GPS Android
+name: Build AgroChem GPS Android APK
 on:
+  workflow_dispatch:
   push:
-    branches: [feature/agrochem-standalone-android]
+    branches:
+      - feature/agrochem-standalone-android
     paths:
       - 'Platforms/AgroChem.Android/**'
       - '.github/workflows/agrochem-android.yml'
-  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 10.0.404
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Install Android workload
         run: dotnet workload install android
-      - name: Build standalone APK
-        run: dotnet publish Platforms/AgroChem.Android/AgroChem.Android.csproj -f net10.0-android -c Release -p:AndroidPackageFormat=apk
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - name: Restore
+        run: dotnet restore Platforms/AgroChem.Android/AgroChem.Android.csproj
+      - name: Build APK
+        run: dotnet publish Platforms/AgroChem.Android/AgroChem.Android.csproj -c Debug -f net10.0-android -o publish/agrochem --verbosity normal
+      - name: Sign APK for device testing
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find publish/agrochem -type f -name '*.apk')
+          test "${#apks[@]}" -gt 0
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          keystore="$RUNNER_TEMP/agrochem-test.keystore"
+          keypass="agrochem-ci-test"
+          keytool -genkeypair -noprompt -keystore "$keystore" -storepass "$keypass" -keypass "$keypass" -alias agrochem-test -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=AgroChem GPS CI,O=AgroChem,C=PL"
+          "$apksigner" sign --ks "$keystore" --ks-key-alias agrochem-test --ks-pass "pass:$keypass" --key-pass "pass:$keypass" "${apks[0]}"
+          "$apksigner" verify --verbose "${apks[0]}"
+          unzip -t "${apks[0]}" >/dev/null
+          mkdir -p release
+          cp "${apks[0]}" release/AgroChem-GPS.apk
+      - uses: actions/upload-artifact@v4
         with:
-          name: AgroChem-GPS-debug-unsigned
-          path: Platforms/AgroChem.Android/bin/Release/net10.0-android/publish/*.apk
+          name: AgroChem-GPS-Android-APK
+          path: release/AgroChem-GPS.apk
           if-no-files-found: error
