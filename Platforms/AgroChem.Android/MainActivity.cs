@@ -17,7 +17,6 @@ public sealed class MainActivity : Activity
         base.OnCreate(savedInstanceState);
         Window?.SetStatusBarColor(Android.Graphics.Color.ParseColor("#10251c"));
         Window?.SetNavigationBarColor(Android.Graphics.Color.ParseColor("#10251c"));
-        Window?.DecorView?.SystemUiVisibility = (StatusBarVisibility)0;
         var web = new WebView(this);
         _web = web;
         web.Settings.JavaScriptEnabled = true;
