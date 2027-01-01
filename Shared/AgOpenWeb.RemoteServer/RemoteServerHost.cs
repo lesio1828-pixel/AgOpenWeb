@@ -479,7 +479,9 @@ public sealed class RemoteServerHost
                     return GeoportalError(502, "ULDK service returned HTTP " + (int)reply.StatusCode);
                 string body = await reply.Content.ReadAsStringAsync().ConfigureAwait(false);
                 var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
-                if (lines.Length < 2 || !int.TryParse(lines[0].Trim(), NumberStyles.Integer,
+                // ULDK returns the status on the first line. Error replies (for example -1)
+                // may contain only that line; require geometry only after status 0.
+                if (lines.Length == 0 || !int.TryParse(lines[0].Trim(), NumberStyles.Integer,
                     CultureInfo.InvariantCulture, out int status))
                 {
                     string responseText = body.Trim().Replace('\r', ' ').Replace('\n', ' ');
@@ -493,6 +495,8 @@ public sealed class RemoteServerHost
                     return GeoportalError(404, "ULDK status " + status.ToString(CultureInfo.InvariantCulture)
                         + (detail.Length > 0 ? ": " + detail : " — no parcel at this point"));
                 }
+                if (lines.Length < 2)
+                    return GeoportalError(502, "ULDK status 0 but parcel geometry is missing.");
 
                 var ring = ParseUldkOuterRing(string.Join(" ", lines.Skip(1)));
                 if (ring.Count < 3)
