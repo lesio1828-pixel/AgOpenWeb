@@ -1,0 +1,61 @@
+/* Galaxy S24 Ultra and other narrow touch displays.
+   Layout follows the available CSS viewport, not the panel's physical pixel resolution. */
+@media (max-width: 600px) {
+  :root { --hud-s: .88; }
+  .ln-btn { width: 46px; height: 46px; padding: 6px; }
+  #leftnav { gap: 4px; padding: 6px 5px 6px 0; max-height: calc(100 * var(--vh) - var(--bar-bottom) - 24px - var(--sab)); }
+  .ln-panel, .ln-panel.ln-moved {
+    left: calc(56px + var(--sal));
+    width: calc(100 * var(--vw) - 68px - var(--win-sal) - var(--win-sar));
+    min-width: 0;
+    max-width: calc(100 * var(--vw) - 68px - var(--win-sal) - var(--win-sar));
+    max-height: calc(100 * var(--vh) - var(--bar-bottom) - 18px - var(--sab));
+    box-sizing: border-box;
+    padding: 10px;
+  }
+  .sa-panel, .as-shell, .as-shell.expanded, .sw-modal, .sw-panel,
+  .nio-panel, .nio-sysdata, .nio-ntmodal, .nio-ntset, .nio-ntedit,
+  .fo-panel, .fj-panel, .nf-panel, .fm-panel, #bugreport.fm-panel, .fm-wide,
+  .bm-panel, .chart-card {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .as-left, .as-right { width: 100%; min-width: 0; padding-left: 8px; padding-right: 8px; }
+  .as-shell.expanded { max-height: calc(100 * var(--vh) - var(--bar-bottom) - 18px - var(--sab)); overflow-y: auto; }
+  .cfg-cols2 { grid-template-columns: minmax(0, 1fr); }
+  .cfg-diaggrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .sa-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sa-uiscale { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .fj-panel, .fj-panel * { min-width: 0; }
+  .bm-toolbar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .bm-lhdr, .bm-row { grid-template-columns: 1.1fr 1fr 1fr .8fr; }
+  #statusbar { gap: 4px; padding-left: 6px; padding-right: 6px; font-size: 12px; }
+  #statusbar .sb-spacer { flex: 0 1 4px; }
+  #sb-role { display: none; }
+  .sb-speed-wrap { min-width: 48px; }
+  .sb-hdg-wrap { min-width: 54px; }
+  #sb-speed, #sb-hdg { font-size: 20px; }
+  .sb-left { flex: 1 1 90px; gap: 4px; }
+  .sb-rot, #sb-age, #sb-hz { display: none; }
+  #sb-modbtn { padding-left: 4px; padding-right: 4px; }
+  #leftnav .ln-btn { flex: none; }
+  #lowerright { right: calc(6px + var(--sar)); bottom: calc(60px + var(--sab)); gap: 5px; }
+  #campad { grid-template-columns: repeat(3, 38px); grid-template-rows: repeat(3, 38px); }
+  #clock { right: calc(8px + var(--sar)); bottom: calc(8px + var(--sab)); font-size: 15px; }
+  .chart-card { left: calc(56px + var(--sal)); }
+  .chart-cv { width: calc(100% - 8px); max-width: 100%; }
+}
+@media (max-width: 600px) and (orientation: landscape) {
+  :root { --hud-s: .72; }
+  #statusbar { height: 40px; }
+  #leftnav { top: calc(var(--bar-bottom) + 4px); }
+  .ln-panel { top: calc(var(--bar-bottom) + 4px); }
+  #lowerright { bottom: calc(48px + var(--sab)); }
+  #campad { grid-template-columns: repeat(3, 34px); grid-template-rows: repeat(3, 34px); }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  #leftnav { max-height: calc(100 * var(--vh) - var(--bar-bottom) - 8px - var(--sab)); }
+  .ln-panel { max-height: calc(100 * var(--vh) - var(--bar-bottom) - 8px - var(--sab)); }
+}
