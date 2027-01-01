@@ -46,6 +46,25 @@
   #clock { right: calc(8px + var(--sar)); bottom: calc(8px + var(--sab)); font-size: 15px; }
   .chart-card { left: calc(56px + var(--sal)); }
   .chart-cv { width: calc(100% - 8px); max-width: 100%; }
+
+  /* Vehicle / Tool picker and configuration must fit the narrow phone viewport. */
+  .ln-hub { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+  .hub-cols { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .hub-cols > *, .hub-col { min-width: 0; }
+  .hub-list, .hub-name, .hub-config { min-width: 0; max-width: 100%; }
+  .vc-2col { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .vc-2col > *, .vc-fieldcol { min-width: 0; }
+  .vc-typecards, #tcs-type .vc-typecards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vc-diagrow { flex-wrap: wrap; gap: 8px; }
+  .vc-diag { width: min(120px, 34vw); max-width: 100%; }
+  .tc-dyngrid, .tc-pingrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #tc-sectionwidths, #tc-zoneends, #tc-sectioncolors {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  #tc-sectionwidths input, #tc-zoneends input { width: 100%; min-width: 0; box-sizing: border-box; }
 }
 @media (max-width: 600px) and (orientation: landscape) {
   :root { --hud-s: .72; }
