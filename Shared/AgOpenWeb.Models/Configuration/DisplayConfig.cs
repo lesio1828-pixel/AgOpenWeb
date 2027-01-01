@@ -192,7 +192,7 @@ public class DisplayConfig : SettingsObject
         set => Set(ref _uiScale, value);
     }
 
-    public static readonly int[] UiScaleSteps = { 100, 115, 130, 150 };
+    public static readonly int[] UiScaleSteps = { 50, 60, 70, 80, 90, 100 };
 
     private bool _lineSmoothEnabled = true;
     public bool LineSmoothEnabled
