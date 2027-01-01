@@ -490,41 +490,36 @@ public sealed class RemoteServerHost
                 var tap = hasGps
                     ? new Wgs84(gpsLat, gpsLon)
                     : mapTapPlane.ConvertGeoCoordToWgs84(new GeoCoord(n, e));
-                // ULDK documentation describes xy as X,Y in the selected CRS. Some
-                // EPSG:4326 implementations interpret this as longitude,latitude while
-                // others follow the formal latitude,longitude axis order. Try both only
-                // when the first lookup reports no parcel.
-                string latLon = tap.Latitude.ToString("R", CultureInfo.InvariantCulture) + ","
-                    + tap.Longitude.ToString("R", CultureInfo.InvariantCulture);
-                string lonLat = tap.Longitude.ToString("R", CultureInfo.InvariantCulture) + ","
-                    + tap.Latitude.ToString("R", CultureInfo.InvariantCulture);
-                async Task<string> FetchUldk(string coordinates)
+                // ULDK's cadastral geometry is returned in EPSG:2180 (PUWG 1992),
+                // even when the query point is supplied in EPSG:4326. Query in the
+                // service's native CRS and explicitly parse/transform the returned
+                // geometry instead of treating metre coordinates as longitude/latitude.
+                var queryPoint = Wgs84ToPuwg1992(tap.Latitude, tap.Longitude);
+                string coordinates = queryPoint.Easting.ToString("R", CultureInfo.InvariantCulture) + ","
+                    + queryPoint.Northing.ToString("R", CultureInfo.InvariantCulture);
+                async Task<string> FetchUldk(string xy)
                 {
                     string url = "https://uldk.gugik.gov.pl/?request=GetParcelByXY&xy="
-                        + Uri.EscapeDataString(coordinates + ",4326") + "&srid=4326&result=geom_wkt";
+                        + Uri.EscapeDataString(xy + ",2180") + "&srid=2180&result=geom_wkt";
                     using var response = await _uldkHttp.GetAsync(url).ConfigureAwait(false);
                     if (!response.IsSuccessStatusCode)
                         throw new HttpRequestException("ULDK service returned HTTP " + (int)response.StatusCode);
                     return await response.Content.ReadAsStringAsync().ConfigureAwait(false);
                 }
-                // Try conventional GIS X,Y (longitude,latitude) first. ULDK may
-                // answer an axis-order mismatch with -1 OR with a service/XML error;
-                // neither response proves the other axis order is invalid. Always try
-                // the alternate order unless a complete, parseable parcel ring is found.
-                List<(double Lon, double Lat)> ring = new();
-                var failures = new List<string>(2);
-                foreach (var coordinates in new[] { lonLat, latLon })
+                List<(double X, double Y)> ring = new();
+                var failures = new List<string>(1);
+                string body;
+                try
                 {
-                    string body;
-                    try
-                    {
-                        body = await FetchUldk(coordinates).ConfigureAwait(false);
-                    }
-                    catch (HttpRequestException ex)
-                    {
-                        failures.Add(coordinates + " => " + ex.Message);
-                        continue;
-                    }
+                    body = await FetchUldk(coordinates).ConfigureAwait(false);
+                }
+                catch (HttpRequestException ex)
+                {
+                    failures.Add(coordinates + " => " + ex.Message);
+                    body = string.Empty;
+                }
+                if (body.Length > 0)
+                {
 
                     var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                     if (lines.Length == 0 || !int.TryParse(lines[0].Trim(), NumberStyles.Integer,
@@ -551,27 +546,23 @@ public sealed class RemoteServerHost
 
                     var candidateRing = ParseUldkOuterRing(string.Join(" ", lines.Skip(1)));
                     if (candidateRing.Count < 3)
-                    {
-                        failures.Add(coordinates + " => invalid parcel geometry");
-                        continue;
-                    }
-
-                    ring = candidateRing;
-                    break;
+                        failures.Add(coordinates + " => invalid EPSG:2180 parcel geometry");
+                    else
+                        ring = candidateRing;
                 }
                 if (ring.Count < 3)
                 {
                     string detail = string.Join("; ", failures);
                     if (detail.Length > 420) detail = detail[..420];
-                    bool onlyNoParcel = failures.Count == 2
-                        && failures.All(x => x.Contains("status -1", StringComparison.Ordinal));
-                    return GeoportalError(onlyNoParcel ? 404 : 502,
-                        "ULDK lookup failed for both EPSG:4326 axis orders: " + detail);
+                    bool notFound = body.StartsWith("-1", StringComparison.Ordinal);
+                    return GeoportalError(notFound ? 404 : 502,
+                        "ULDK EPSG:2180 lookup failed: " + detail);
                 }
 
                 var points = ring.Select(p =>
                 {
-                    var local = plane.ConvertWgs84ToGeoCoord(new Wgs84(p.Lat, p.Lon));
+                    var wgs84 = Puwg1992ToWgs84(p.X, p.Y);
+                    var local = plane.ConvertWgs84ToGeoCoord(new Wgs84(wgs84.Latitude, wgs84.Longitude));
                     return new { e = local.Easting, n = local.Northing };
                 }).ToList();
                 if (points.Count > 2500)
@@ -816,7 +807,7 @@ public sealed class RemoteServerHost
     private static SimpleWebServer.Response GeoportalError(int status, string message) =>
         new(status, "application/json", Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { error = message })));
 
-    private static List<(double Lon, double Lat)> ParseUldkOuterRing(string wkt)
+    private static List<(double X, double Y)> ParseUldkOuterRing(string wkt)
     {
         int start = wkt.IndexOf("((", StringComparison.Ordinal);
         if (start < 0) return new();
@@ -826,29 +817,75 @@ public sealed class RemoteServerHost
         string ring = wkt[start..end];
         const string number = @"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?";
         var matches = Regex.Matches(ring, $@"({number})\s+({number})");
-        var points = new List<(double Lon, double Lat)>(matches.Count);
-        // ULDK WKT may serialize EPSG:4326 as formal lat,lon axes or
-        // conventional GIS lon,lat. All returned cadastral parcels are in Poland,
-        // so the coordinate ranges unambiguously identify the order.
-        bool wktIsLonLat = false;
-        if (matches.Count > 0
-            && double.TryParse(matches[0].Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double first)
-            && double.TryParse(matches[0].Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double second))
-            wktIsLonLat = first >= 14 && first <= 24 && second >= 49 && second <= 55;
+        var points = new List<(double X, double Y)>(matches.Count);
         foreach (Match m in matches)
         {
-            if (double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double firstAxis)
-                && double.TryParse(m.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double secondAxis))
-            {
-                double lon = wktIsLonLat ? firstAxis : secondAxis;
-                double lat = wktIsLonLat ? secondAxis : firstAxis;
-                if (double.IsFinite(lon) && double.IsFinite(lat)
-                    && lon >= -180 && lon <= 180 && lat >= -90 && lat <= 90)
-                    points.Add((lon, lat));
-            }
+            if (double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double x)
+                && double.TryParse(m.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double y)
+                && double.IsFinite(x) && double.IsFinite(y)
+                && x >= 100000 && x <= 900000 && y >= 0 && y <= 1000000)
+                points.Add((x, y));
         }
         if (points.Count > 1 && points[0] == points[^1]) points.RemoveAt(points.Count - 1);
         return points;
+    }
+
+    // EPSG:2180 (PUWG 1992), GRS80 ellipsoid, transverse Mercator, central
+    // meridian 19°E, scale 0.9993, false easting 500000 m, false northing -5300000 m.
+    private const double PuwgA = 6378137.0;
+    private const double PuwgF = 1.0 / 298.257222101;
+    private const double PuwgK0 = 0.9993;
+    private const double PuwgLon0 = 19.0 * Math.PI / 180.0;
+    private static readonly double PuwgE2 = PuwgF * (2.0 - PuwgF);
+    private static readonly double PuwgEp2 = PuwgE2 / (1.0 - PuwgE2);
+
+    private static (double Easting, double Northing) Wgs84ToPuwg1992(double latitude, double longitude)
+    {
+        double phi = latitude * Math.PI / 180.0;
+        double lambda = longitude * Math.PI / 180.0;
+        double sin = Math.Sin(phi), cos = Math.Cos(phi), tan = Math.Tan(phi);
+        double n = PuwgA / Math.Sqrt(1.0 - PuwgE2 * sin * sin);
+        double t = tan * tan;
+        double c = PuwgEp2 * cos * cos;
+        double a = (lambda - PuwgLon0) * cos;
+        double e4 = PuwgE2 * PuwgE2, e6 = e4 * PuwgE2;
+        double m = PuwgA * ((1 - PuwgE2 / 4 - 3 * e4 / 64 - 5 * e6 / 256) * phi
+            - (3 * PuwgE2 / 8 + 3 * e4 / 32 + 45 * e6 / 1024) * Math.Sin(2 * phi)
+            + (15 * e4 / 256 + 45 * e6 / 1024) * Math.Sin(4 * phi)
+            - (35 * e6 / 3072) * Math.Sin(6 * phi));
+        double east = 500000 + PuwgK0 * n * (a + (1 - t + c) * Math.Pow(a, 3) / 6
+            + (5 - 18 * t + t * t + 72 * c - 58 * PuwgEp2) * Math.Pow(a, 5) / 120);
+        double north = -5300000 + PuwgK0 * (m + n * tan * (a * a / 2
+            + (5 - t + 9 * c + 4 * c * c) * Math.Pow(a, 4) / 24
+            + (61 - 58 * t + t * t + 600 * c - 330 * PuwgEp2) * Math.Pow(a, 6) / 720));
+        return (east, north);
+    }
+
+    private static (double Latitude, double Longitude) Puwg1992ToWgs84(double easting, double northing)
+    {
+        double x = (easting - 500000) / PuwgK0;
+        double y = (northing + 5300000) / PuwgK0;
+        double e4 = PuwgE2 * PuwgE2, e6 = e4 * PuwgE2;
+        double mu = y / (PuwgA * (1 - PuwgE2 / 4 - 3 * e4 / 64 - 5 * e6 / 256));
+        double root = Math.Sqrt(1 - PuwgE2);
+        double e1 = (1 - root) / (1 + root);
+        double phi1 = mu
+            + (3 * e1 / 2 - 27 * Math.Pow(e1, 3) / 32) * Math.Sin(2 * mu)
+            + (21 * e1 * e1 / 16 - 55 * Math.Pow(e1, 4) / 32) * Math.Sin(4 * mu)
+            + (151 * Math.Pow(e1, 3) / 96) * Math.Sin(6 * mu)
+            + (1097 * Math.Pow(e1, 4) / 512) * Math.Sin(8 * mu);
+        double sin = Math.Sin(phi1), cos = Math.Cos(phi1), tan = Math.Tan(phi1);
+        double n1 = PuwgA / Math.Sqrt(1 - PuwgE2 * sin * sin);
+        double r1 = PuwgA * (1 - PuwgE2) / Math.Pow(1 - PuwgE2 * sin * sin, 1.5);
+        double t1 = tan * tan, c1 = PuwgEp2 * cos * cos, d = x / n1;
+        double lat = phi1 - (n1 * tan / r1) * (d * d / 2
+            - (5 + 3 * t1 + 10 * c1 - 4 * c1 * c1 - 9 * PuwgEp2) * Math.Pow(d, 4) / 24
+            + (61 + 90 * t1 + 298 * c1 + 45 * t1 * t1 - 252 * PuwgEp2 - 3 * c1 * c1)
+                * Math.Pow(d, 6) / 720);
+        double lon = PuwgLon0 + (d - (1 + 2 * t1 + c1) * Math.Pow(d, 3) / 6
+            + (5 - 2 * c1 + 28 * t1 - 3 * c1 * c1 + 8 * PuwgEp2 + 24 * t1 * t1)
+                * Math.Pow(d, 5) / 120) / cos;
+        return (lat * 180 / Math.PI, lon * 180 / Math.PI);
     }
 
     private static SimpleWebServer.Response ClientFile(string file, string ext, string folder,
