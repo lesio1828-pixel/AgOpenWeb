@@ -775,13 +775,25 @@ public sealed class RemoteServerHost
         const string number = @"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?";
         var matches = Regex.Matches(ring, $@"({number})\s+({number})");
         var points = new List<(double Lon, double Lat)>(matches.Count);
+        // ULDK WKT may serialize EPSG:4326 as formal lat,lon axes or
+        // conventional GIS lon,lat. All returned cadastral parcels are in Poland,
+        // so the coordinate ranges unambiguously identify the order.
+        bool wktIsLonLat = false;
+        if (matches.Count > 0
+            && double.TryParse(matches[0].Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double first)
+            && double.TryParse(matches[0].Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double second))
+            wktIsLonLat = first >= 14 && first <= 24 && second >= 49 && second <= 55;
         foreach (Match m in matches)
         {
-            if (double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double lat)
-                && double.TryParse(m.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double lon)
-                && double.IsFinite(lon) && double.IsFinite(lat)
-                && lon >= -180 && lon <= 180 && lat >= -90 && lat <= 90)
-                points.Add((lon, lat));
+            if (double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double firstAxis)
+                && double.TryParse(m.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double secondAxis))
+            {
+                double lon = wktIsLonLat ? firstAxis : secondAxis;
+                double lat = wktIsLonLat ? secondAxis : firstAxis;
+                if (double.IsFinite(lon) && double.IsFinite(lat)
+                    && lon >= -180 && lon <= 180 && lat >= -90 && lat <= 90)
+                    points.Add((lon, lat));
+            }
         }
         if (points.Count > 1 && points[0] == points[^1]) points.RemoveAt(points.Count - 1);
         return points;
