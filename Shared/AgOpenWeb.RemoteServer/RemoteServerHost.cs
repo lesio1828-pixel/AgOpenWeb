@@ -467,16 +467,24 @@ public sealed class RemoteServerHost
                 var tap = hasGps
                     ? new Wgs84(gpsLat, gpsLon)
                     : mapTapPlane.ConvertGeoCoordToWgs84(new GeoCoord(n, e));
-                // EPSG:4326 axis order follows its WKT definition: latitude, longitude.
-                // ULDK's xy parameter must use that axis order when SRID 4326 is supplied.
-                string xy = tap.Latitude.ToString("R", CultureInfo.InvariantCulture) + ","
+                // ULDK documentation describes xy as X,Y in the selected CRS. Some
+                // EPSG:4326 implementations interpret this as longitude,latitude while
+                // others follow the formal latitude,longitude axis order. Try both only
+                // when the first lookup reports no parcel.
+                string latLon = tap.Latitude.ToString("R", CultureInfo.InvariantCulture) + ","
                     + tap.Longitude.ToString("R", CultureInfo.InvariantCulture);
-                string url = "https://uldk.gugik.gov.pl/?request=GetParcelByXY&xy="
-                    + Uri.EscapeDataString(xy + ",4326") + "&srid=4326&result=geom_wkt";
-                using var reply = await _uldkHttp.GetAsync(url).ConfigureAwait(false);
-                if (!reply.IsSuccessStatusCode)
-                    return GeoportalError(502, "ULDK service returned HTTP " + (int)reply.StatusCode);
-                string body = await reply.Content.ReadAsStringAsync().ConfigureAwait(false);
+                string lonLat = tap.Longitude.ToString("R", CultureInfo.InvariantCulture) + ","
+                    + tap.Latitude.ToString("R", CultureInfo.InvariantCulture);
+                async Task<string> FetchUldk(string coordinates)
+                {
+                    string url = "https://uldk.gugik.gov.pl/?request=GetParcelByXY&xy="
+                        + Uri.EscapeDataString(coordinates + ",4326") + "&srid=4326&result=geom_wkt";
+                    using var response = await _uldkHttp.GetAsync(url).ConfigureAwait(false);
+                    if (!response.IsSuccessStatusCode)
+                        throw new HttpRequestException("ULDK service returned HTTP " + (int)response.StatusCode);
+                    return await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                }
+                string body = await FetchUldk(latLon).ConfigureAwait(false);
                 var lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
                 // ULDK returns the status on the first line. Error replies (for example -1)
                 // may contain only that line; require geometry only after status 0.
@@ -486,6 +494,19 @@ public sealed class RemoteServerHost
                     string responseText = body.Trim().Replace('\r', ' ').Replace('\n', ' ');
                     if (responseText.Length > 240) responseText = responseText[..240];
                     return GeoportalError(502, "ULDK returned an unrecognized response: " + responseText);
+                }
+                if (status == -1)
+                {
+                    // Retry with conventional GIS X,Y order (longitude,latitude).
+                    body = await FetchUldk(lonLat).ConfigureAwait(false);
+                    lines = body.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (lines.Length == 0 || !int.TryParse(lines[0].Trim(), NumberStyles.Integer,
+                        CultureInfo.InvariantCulture, out status))
+                    {
+                        string responseText = body.Trim().Replace('\r', ' ').Replace('\n', ' ');
+                        if (responseText.Length > 240) responseText = responseText[..240];
+                        return GeoportalError(502, "ULDK returned an unrecognized response after axis-order retry: " + responseText);
+                    }
                 }
                 if (status != 0)
                 {
