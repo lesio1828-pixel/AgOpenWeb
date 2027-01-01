@@ -1,6 +1,5 @@
 using Android.App;
 using Android.OS;
-using Android.Views;
 using Android.Webkit;
 
 namespace AgroChem.Android;
@@ -11,6 +10,7 @@ namespace AgroChem.Android;
 public sealed class MainActivity : Activity
 {
     private WebView? _web;
+    private const int LocationRequestCode = 4102;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -27,10 +27,29 @@ public sealed class MainActivity : Activity
         web.Settings.LoadWithOverviewMode = true;
         web.Settings.UseWideViewPort = true;
         web.SetWebViewClient(new WebViewClient());
-        web.SetWebChromeClient(new WebChromeClient());
+        web.SetWebChromeClient(new AgroChemChromeClient(this));
         web.SetBackgroundColor(global::Android.Graphics.Color.ParseColor("#101813"));
         SetContentView(web);
+        if (CheckSelfPermission(global::Android.Manifest.Permission.AccessFineLocation) != global::Android.Content.PM.Permission.Granted)
+            RequestPermissions(new[] { global::Android.Manifest.Permission.AccessFineLocation, global::Android.Manifest.Permission.AccessCoarseLocation }, LocationRequestCode);
         web.LoadUrl("file:///android_asset/index.html");
+    }
+
+    private sealed class AgroChemChromeClient(MainActivity activity) : WebChromeClient
+    {
+        public override void OnGeolocationPermissionsShowPrompt(string? origin, GeolocationPermissions.ICallback? callback)
+        {
+            var fine = activity.CheckSelfPermission(global::Android.Manifest.Permission.AccessFineLocation) == global::Android.Content.PM.Permission.Granted;
+            var coarse = activity.CheckSelfPermission(global::Android.Manifest.Permission.AccessCoarseLocation) == global::Android.Content.PM.Permission.Granted;
+            callback?.Invoke(origin, fine || coarse, false);
+        }
+    }
+
+    public override void OnRequestPermissionsResult(int requestCode, string[] permissions, global::Android.Content.PM.Permission[] grantResults)
+    {
+        base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == LocationRequestCode && grantResults.Any(x => x == global::Android.Content.PM.Permission.Granted))
+            _web?.EvaluateJavascript("document.getElementById('mapstatus').textContent='Dostęp do GPS przyznany.';", null);
     }
 
     public override void OnBackPressed()
