@@ -84,7 +84,7 @@ public class BoundaryRecorderPageTests
         Assert.That(host, Does.Contain("/api/geoportal/identify"));
         Assert.That(host, Does.Contain("request=GetParcelByXY"));
         Assert.That(host, Does.Contain("Wgs84ToPuwg1992(tap.Latitude, tap.Longitude)"), "map/GPS positions are transformed to the ULDK input CRS");
-        Assert.That(host, Does.Contain('xy + ",2180"').And.Contain("&srid=2180"), "the query explicitly uses the cadastral CRS");
+        Assert.That(host, Does.Contain("xy + \",2180\"").And.Contain("&srid=2180"), "the query explicitly uses the cadastral CRS");
         Assert.That(host, Does.Contain("ParseUldkOuterRing"), "the returned WKT ring is parsed as projected coordinates");
         Assert.That(host, Does.Contain("Puwg1992ToWgs84(p.X, p.Y)"), "EPSG:2180 geometry is transformed back before conversion to AgOpen local coordinates");
         Assert.That(host, Does.Contain("x >= 100000 && x <= 900000 && y >= 0 && y <= 1000000"), "the parser validates plausible Polish PUWG 1992 coordinates");
