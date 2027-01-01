@@ -467,11 +467,10 @@ public sealed class RemoteServerHost
                 var tap = hasGps
                     ? new Wgs84(gpsLat, gpsLon)
                     : mapTapPlane.ConvertGeoCoordToWgs84(new GeoCoord(n, e));
-                string xy = tap.Longitude.ToString("R", CultureInfo.InvariantCulture) + ","
-                    + tap.Latitude.ToString("R", CultureInfo.InvariantCulture);
-                // ULDK expects exactly X,Y in the xy parameter; the coordinate system
-                // is supplied separately through srid. Appending ",4326" to xy
-                // makes the point malformed and causes a false "no parcel" result.
+                // EPSG:4326 axis order follows its WKT definition: latitude, longitude.
+                // ULDK's xy parameter must use that axis order when SRID 4326 is supplied.
+                string xy = tap.Latitude.ToString("R", CultureInfo.InvariantCulture) + ","
+                    + tap.Longitude.ToString("R", CultureInfo.InvariantCulture);
                 string url = "https://uldk.gugik.gov.pl/?request=GetParcelByXY&xy="
                     + Uri.EscapeDataString(xy + ",4326") + "&srid=4326&result=geom_wkt";
                 using var reply = await _uldkHttp.GetAsync(url).ConfigureAwait(false);
@@ -757,8 +756,8 @@ public sealed class RemoteServerHost
         var points = new List<(double Lon, double Lat)>(matches.Count);
         foreach (Match m in matches)
         {
-            if (double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double lon)
-                && double.TryParse(m.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double lat)
+            if (double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double lat)
+                && double.TryParse(m.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double lon)
                 && double.IsFinite(lon) && double.IsFinite(lat)
                 && lon >= -180 && lon <= 180 && lat >= -90 && lat <= 90)
                 points.Add((lon, lat));
