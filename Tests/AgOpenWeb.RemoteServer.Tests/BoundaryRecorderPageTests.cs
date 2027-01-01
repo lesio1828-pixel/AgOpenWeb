@@ -93,6 +93,19 @@ public class BoundaryRecorderPageTests
     }
 
     [Test]
+    public void Geoportal_map_underlay_uses_the_official_GUGiK_orthophoto_tiles()
+    {
+        var js = File.ReadAllText(Path.Combine(WwwRoot(), "js", "map-layers.js"));
+        var host = File.ReadAllText(Path.Combine(WwwRoot(), "..", "RemoteServerHost.cs"));
+
+        Assert.That(js, Does.Contain("fetch('/geotile/' + z + '/' + x + '/' + y)"));
+        Assert.That(js, Does.Not.Contain("fetch('/sattile/"));
+        Assert.That(host, Does.Contain("/geotile/"));
+        Assert.That(host, Does.Contain("ORTO/WMTS/StandardResolution"));
+        Assert.That(host, Does.Contain("TILEMATRIXSET=EPSG:3857"));
+    }
+
+    [Test]
     public void Geoportal_uses_a_fallback_map_reference_without_GPS_and_reports_a_missing_parcel()
     {
         var host = File.ReadAllText(Path.Combine(WwwRoot(), "..", "RemoteServerHost.cs"));
