@@ -513,7 +513,8 @@ public sealed class RemoteServerHost
                     string detail = string.Join(" ", lines.Skip(1)).Trim();
                     if (detail.Length > 180) detail = detail[..180];
                     return GeoportalError(404, "ULDK status " + status.ToString(CultureInfo.InvariantCulture)
-                        + (detail.Length > 0 ? ": " + detail : " — no parcel at this point"));
+                        + (detail.Length > 0 ? ": " + detail : " — no parcel at this point")
+                        + " (tried EPSG:4326 lat,lon=" + latLon + "; lon,lat=" + lonLat + ")");
                 }
                 if (lines.Length < 2)
                     return GeoportalError(502, "ULDK status 0 but parcel geometry is missing.");
