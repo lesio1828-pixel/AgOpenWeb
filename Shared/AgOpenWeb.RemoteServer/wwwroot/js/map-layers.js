@@ -2,12 +2,12 @@
 // Copyright (C) 2024-2026 AgOpenWeb Contributors
 // SPDX-License-Identifier: Apache-2.0
 //
-// Satellite tiles, coverage, tool footprint, light bar and steer bar.
+// GUGiK orthophoto tiles, coverage, tool footprint, light bar and steer bar.
 
 // ---- satellite tile underlay (drawing a boundary on the map) ----
-// A slippy-map of keyless Bing aerial tiles drawn world-positioned under the field, so
-// the existing pan/zoom frames it and the s2w tap primitive draws the boundary on it.
-// Tiles are proxied through the host (/sattile/<quadkey>) to avoid CORS taint. Flat-earth
+// A slippy-map of the official GUGiK orthophoto WMTS drawn world-positioned under the field,
+// so the existing pan/zoom frames it and the s2w tap primitive draws the boundary on it.
+// Tiles are proxied through the host (/geotile/z/x/y) to avoid CORS taint. Flat-earth
 // E/N↔lat/lon around the field origin is sub-metre accurate at field scale (the saved
 // imagery uses the host's precise LocalPlane); good enough to draw against.
 const MPD_LAT = 111320; // metres per degree latitude (flat-earth)
@@ -26,30 +26,19 @@ function tileYToLat(y, z) {
   const n = Math.PI - 2 * Math.PI * y / (1 << z);
   return 180 / Math.PI * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
 }
-function tileQuadkey(x, y, z) {
-  let qk = '';
-  for (let i = z; i > 0; i--) {
-    let d = 0; const m = 1 << (i - 1);
-    if (x & m) d += 1;
-    if (y & m) d += 2;
-    qk += d;
-  }
-  return qk;
-}
-// Pick the Bing zoom whose ground resolution ≈ the screen resolution (1 tile px ≈ 1 css px).
+// Pick the WMTS zoom whose ground resolution ≈ the screen resolution (1 tile px ≈ 1 css px).
 function satZoom() {
   const z = Math.log2(156543.03392 * Math.cos(originLat * Math.PI / 180) * pxPerM);
   return Math.max(2, Math.min(20, Math.round(z)));
 }
-// Bing has no tiles past its coverage (rural areas often stop at z19 or below); the host
-// answers 404 for those and the tile is drawn from its nearest ancestor instead. A failed
-// fetch (502, no network) is asked again after SAT_RETRY_MS.
+// A missing WMTS tile can be drawn from its nearest loaded ancestor. A failed
+// fetch (502, network/service outage) is retried after SAT_RETRY_MS.
 const SAT_FILL_LEVELS = 6, SAT_RETRY_MS = 15000;
 const satTiles = new Map(); // "z/x/y" → { img, url, skImg, none, retryAt }
 function loadSatTile(t, x, y, z) {
   const retry = () => { t.retryAt = performance.now() + SAT_RETRY_MS; };
   t.retryAt = 0;
-  fetch('/sattile/' + tileQuadkey(x, y, z))
+  fetch('/geotile/' + z + '/' + x + '/' + y)
     .then(r => {
       if (r.status === 404) { t.none = true; return null; }
       if (!r.ok) throw new Error('HTTP ' + r.status);
