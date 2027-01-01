@@ -83,7 +83,8 @@ public class BoundaryRecorderPageTests
         Assert.That(js, Does.Contain("transport.send('boundary.fromMapPoints|' + arg)"));
         Assert.That(host, Does.Contain("/api/geoportal/identify"));
         Assert.That(host, Does.Contain("request=GetParcelByXY"));
-        Assert.That(host, Does.Contain("Uri.EscapeDataString(xy + \",4326\") + \"&srid=4326"), "the input xy must include EPSG:4326; srid selects the output geometry CRS");
+        Assert.That(host, Does.Contain("string xy = tap.Latitude.ToString").And.Contain("tap.Longitude.ToString"), "EPSG:4326 input axes are latitude, longitude");
+        Assert.That(host, Does.Contain("Uri.EscapeDataString(xy + \",4326\") + \"&srid=4326"), "the input xy must declare EPSG:4326; srid selects the output geometry CRS");
         Assert.That(host, Does.Contain("result=geom_wkt"));
     }
 
