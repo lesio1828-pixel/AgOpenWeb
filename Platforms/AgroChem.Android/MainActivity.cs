@@ -6,7 +6,7 @@ using Android.Webkit;
 namespace AgroChem.Android;
 
 [Activity(Label = "AgroChem GPS", Theme = "@android:style/Theme.Material.Light.NoActionBar", MainLauncher = true,
-    ConfigurationChanges = global::global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize |
+    ConfigurationChanges = global::Android.Content.PM.ConfigChanges.Orientation | global::Android.Content.PM.ConfigChanges.ScreenSize |
                           global::Android.Content.PM.ConfigChanges.UiMode | global::Android.Content.PM.ConfigChanges.ScreenLayout)]
 public sealed class MainActivity : Activity
 {
