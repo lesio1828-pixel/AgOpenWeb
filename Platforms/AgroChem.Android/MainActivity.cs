@@ -31,6 +31,7 @@ public sealed class MainActivity : Activity
         web.Settings.UseWideViewPort = true;
         web.SetWebViewClient(new WebViewClient());
         web.SetWebChromeClient(new AgroChemChromeClient(this));
+        web.AddJavascriptInterface(new AgroChemBridge(FilesDir!.AbsolutePath), "agrochem");
         web.SetBackgroundColor(global::Android.Graphics.Color.ParseColor("#101813"));
         SetContentView(web);
         if (CheckSelfPermission(global::Android.Manifest.Permission.AccessFineLocation) != global::Android.Content.PM.Permission.Granted)
