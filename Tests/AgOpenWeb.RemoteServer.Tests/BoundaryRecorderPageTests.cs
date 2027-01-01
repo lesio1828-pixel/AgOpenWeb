@@ -83,7 +83,7 @@ public class BoundaryRecorderPageTests
         Assert.That(js, Does.Contain("transport.send('boundary.fromMapPoints|' + arg)"));
         Assert.That(host, Does.Contain("/api/geoportal/identify"));
         Assert.That(host, Does.Contain("request=GetParcelByXY"));
-        Assert.That(host, Does.Contain('xy + ",4326"'), "the input point must declare EPSG:4326");
+        Assert.That(host, Does.Contain("xy + \",4326\""), "the input point must declare EPSG:4326");
         Assert.That(host, Does.Contain("result=geom_wkt"));
     }
 
