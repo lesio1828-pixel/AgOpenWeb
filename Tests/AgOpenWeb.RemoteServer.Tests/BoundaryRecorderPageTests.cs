@@ -84,7 +84,9 @@ public class BoundaryRecorderPageTests
         Assert.That(host, Does.Contain("/api/geoportal/identify"));
         Assert.That(host, Does.Contain("request=GetParcelByXY"));
         Assert.That(host, Does.Contain("string latLon = tap.Latitude.ToString").And.Contain("string lonLat = tap.Longitude.ToString"), "both EPSG:4326 input axis orders are available");
-        Assert.That(host, Does.Contain("FetchUldk(latLon)").And.Contain("FetchUldk(lonLat)"), "retry the alternate axis order when ULDK reports no parcel");
+        Assert.That(host, Does.Contain("foreach (var coordinates in new[] { lonLat, latLon })"), "try both EPSG:4326 axis orders");
+        Assert.That(host, Does.Contain("unrecognized response: "), "retry the alternate axis order after malformed service replies");
+        Assert.That(host, Does.Contain("invalid parcel geometry"), "retry when the first response has unusable geometry");
         Assert.That(host, Does.Contain("coordinates +").And.Contain("&srid=4326"), "the input xy declares EPSG:4326; srid selects the output geometry CRS");
         Assert.That(host, Does.Contain("wktIsLonLat"), "returned WKT must handle either EPSG:4326 axis order");
         Assert.That(host, Does.Contain("result=geom_wkt"));
@@ -103,8 +105,8 @@ public class BoundaryRecorderPageTests
         Assert.That(host, Does.Contain("fieldOriginValid ? state.Field.OriginLongitude : geoportalOriginLon"));
         Assert.That(scene, Does.Contain("? f.OriginLatitude : 52.7568"));
         Assert.That(scene, Does.Contain("? f.OriginLongitude : 22.1236"));
-        Assert.That(host, Does.Contain("ULDK status "));
-        Assert.That(host, Does.Contain("ULDK returned an unrecognized response: "));
+        Assert.That(host, Does.Contain("ULDK lookup failed for both EPSG:4326 axis orders: "));
+        Assert.That(host, Does.Contain("unrecognized response: "));
         Assert.That(host, Does.Contain("ULDK request timed out"));
     }
 
