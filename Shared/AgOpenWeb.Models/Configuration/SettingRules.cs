@@ -228,7 +228,7 @@ public static class SettingRules
         R<DisplayConfig>(nameof(DisplayConfig.DayStartHour), null, "Day starts", 0, 23, SettingUnit.Hour, whole: true),
         R<DisplayConfig>(nameof(DisplayConfig.NightStartHour), null, "Night starts", 0, 23, SettingUnit.Hour, whole: true),
         R<DisplayConfig>(nameof(DisplayConfig.ExtraGuidelinesCount), "display.extraGuidelinesCount", "Extra guidelines", 1, 50, whole: true),
-        R<DisplayConfig>(nameof(DisplayConfig.UiScale), "display.uiScale", "Screen scale", SettingUnit.Percent, DisplayConfig.UiScaleSteps),
+        R<DisplayConfig>(nameof(DisplayConfig.UiScale), "display.uiScale", "Screen scale", 50, 100, SettingUnit.Percent, whole: true),
         // 1 Ultra to 6 Minimum: the coverage display's cell size.
         R<DisplayConfig>(nameof(DisplayConfig.DisplayResolutionMultiplier), null, "Display resolution", 1, 6),
 
