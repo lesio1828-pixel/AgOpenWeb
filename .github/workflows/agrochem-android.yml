@@ -1,0 +1,28 @@
+name: AgroChem GPS Android
+on:
+  push:
+    branches: [feature/agrochem-standalone-android]
+    paths:
+      - 'Platforms/AgroChem.Android/**'
+      - '.github/workflows/agrochem-android.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Install Android workload
+        run: dotnet workload install android
+      - name: Build standalone APK
+        run: dotnet publish Platforms/AgroChem.Android/AgroChem.Android.csproj -f net10.0-android -c Release -p:AndroidPackageFormat=apk
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AgroChem-GPS-debug-unsigned
+          path: Platforms/AgroChem.Android/bin/Release/net10.0-android/publish/*.apk
+          if-no-files-found: error
