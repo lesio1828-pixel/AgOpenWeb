@@ -83,8 +83,10 @@ public class BoundaryRecorderPageTests
         Assert.That(js, Does.Contain("transport.send('boundary.fromMapPoints|' + arg)"));
         Assert.That(host, Does.Contain("/api/geoportal/identify"));
         Assert.That(host, Does.Contain("request=GetParcelByXY"));
-        Assert.That(host, Does.Contain("string xy = tap.Latitude.ToString").And.Contain("tap.Longitude.ToString"), "EPSG:4326 input axes are latitude, longitude");
-        Assert.That(host, Does.Contain("Uri.EscapeDataString(xy + \",4326\") + \"&srid=4326"), "the input xy must declare EPSG:4326; srid selects the output geometry CRS");
+        Assert.That(host, Does.Contain("string latLon = tap.Latitude.ToString").And.Contain("string lonLat = tap.Longitude.ToString"), "both EPSG:4326 input axis orders are available");
+        Assert.That(host, Does.Contain("FetchUldk(latLon)").And.Contain("FetchUldk(lonLat)"), "retry the alternate axis order when ULDK reports no parcel");
+        Assert.That(host, Does.Contain("coordinates + \",4326\") + \"&srid=4326\"), "the input xy declares EPSG:4326; srid selects the output geometry CRS");
+        Assert.That(host, Does.Contain("wktIsLonLat"), "returned WKT must handle either EPSG:4326 axis order");
         Assert.That(host, Does.Contain("result=geom_wkt"));
     }
 
