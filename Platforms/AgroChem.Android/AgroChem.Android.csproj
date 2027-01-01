@@ -15,4 +15,7 @@
     <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
     <RuntimeIdentifiers>android-arm64;android-x64</RuntimeIdentifiers>
   </PropertyGroup>
+  <ItemGroup>
+    <AndroidAsset Include="Assets\\**" />
+  </ItemGroup>
 </Project>
