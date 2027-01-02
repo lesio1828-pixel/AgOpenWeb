@@ -155,7 +155,7 @@ public sealed class AgroChemBridge : Java.Lang.Object
             }
             if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
             Directory.Move(staging, baseDir);
-            var archiveName = Path.GetFileName(new Uri(sourceUrl).AbsolutePath);
+            var archiveName = Path.GetFileName(new System.Uri(sourceUrl).AbsolutePath);
             File.WriteAllText(Path.Combine(_root, "mrirw-labels-source.json"), JsonSerializer.Serialize(new
             {
                 source = pageUrl, download = sourceUrl, fileName = archiveName, retrievedAt = DateTimeOffset.UtcNow,
