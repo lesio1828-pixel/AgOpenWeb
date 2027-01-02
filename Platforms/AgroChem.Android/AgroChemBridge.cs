@@ -488,16 +488,31 @@ public sealed class AgroChemBridge : Java.Lang.Object
     {
         using var page = GetWithRetry(pageUrl);
         var html = WebUtility.HtmlDecode(page.Content.ReadAsStringAsync().GetAwaiter().GetResult());
-        foreach (Match anchor in Regex.Matches(html, @"<a\b[^>]*href\s*=\s*[""']([^""']+)[""'][^>]*>(.*?)</a>", RegexOptions.IgnoreCase | RegexOptions.Singleline))
+        var normalizedHint = NormalizeMriRwHeader(fileHint);
+        foreach (Match anchor in Regex.Matches(html, "<a\\b(?<attrs>[^>]*)>(?<body>.*?)</a>",
+            RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant))
         {
-            var href = WebUtility.HtmlDecode(anchor.Groups[1].Value).Replace("\\u200b", "").Trim();
-            var label = WebUtility.HtmlDecode(Regex.Replace(anchor.Groups[2].Value, "<.*?>", " ")).Replace("\\u200b", " ");
-            if (!(href.Contains(".xlsx", StringComparison.OrdinalIgnoreCase) || label.Contains(".xlsx", StringComparison.OrdinalIgnoreCase))) continue;
-            if (!(href.Contains(fileHint, StringComparison.OrdinalIgnoreCase) || label.Contains(fileHint, StringComparison.OrdinalIgnoreCase)
-                || (fileHint == "rejestr_zastosowanie" && label.Contains("plik źródłowy wyszukiwarki", StringComparison.OrdinalIgnoreCase)))) continue;
-            return new System.Uri(new System.Uri(pageUrl), href).ToString();
+            var attrs = anchor.Groups["attrs"].Value;
+            var hrefMatch = Regex.Match(attrs, "\\bhref\\s*=\\s*[\""'](?<url>[^\""']+)[\""']",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (!hrefMatch.Success) continue;
+            var href = WebUtility.HtmlDecode(hrefMatch.Groups["url"].Value).Trim();
+            var label = WebUtility.HtmlDecode(Regex.Replace(anchor.Groups["body"].Value, "<.*?>", " "))
+                .Replace('\u00a0', ' ').Trim();
+            // Gov.pl inserts zero-width format characters into attachment names.
+            // Normalize both visible text and href exactly like the WinForms importer.
+            var searchable = NormalizeMriRwHeader(label + " " + Uri.UnescapeDataString(href));
+            if (!searchable.Contains(normalizedHint, StringComparison.Ordinal)
+                || !searchable.Contains("xlsx", StringComparison.Ordinal))
+                continue;
+            if (!Uri.TryCreate(new Uri(pageUrl), href, out var uri)
+                || uri.Scheme != Uri.UriSchemeHttps
+                || !(uri.Host.Equals("gov.pl", StringComparison.OrdinalIgnoreCase)
+                    || uri.Host.EndsWith(".gov.pl", StringComparison.OrdinalIgnoreCase)))
+                continue;
+            return uri.ToString();
         }
-        throw new FileNotFoundException("Nie znaleziono załącznika XLSX (" + fileHint + ") na stronie MRiRW.");
+        throw new FileNotFoundException("Nie znaleziono oficjalnego załącznika XLSX (" + fileHint + ") na stronie MRiRW.");
     }
 
     private static byte[] DownloadBytes(string url, int maxBytes)
