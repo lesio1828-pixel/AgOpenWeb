@@ -6,7 +6,7 @@ using Android.OS;
 
 namespace AgroChem.Android;
 
-[global::Android.Runtime.Register("com/agrochem/gps/AgroChemFileProvider", DoNotGenerateAcw = true)]
+[global::Android.Runtime.Register("com/agrochem/gps/AgroChemFileProvider")]
 public sealed class AgroChemFileProvider : ContentProvider
 {
     public override bool OnCreate() => true;
