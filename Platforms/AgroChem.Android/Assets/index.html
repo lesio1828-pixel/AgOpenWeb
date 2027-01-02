@@ -35,11 +35,24 @@ function searchProductsByPrefix(){
  try{
   const r=JSON.parse(agrochem.getProductSuggestions(crop,prefix));
   if(!r.success)throw new Error(r.error||'Błąd wyszukiwania');
-  if(!r.suggestions?.length){box.textContent='Brak preparatów zaczynających się od „'+prefix+'” w etykietach dla tej uprawy.';return;}
-  box.innerHTML='<div class="muted">Preparaty z etykiet dla '+esc(crop)+' ('+r.count+')</div>'+r.suggestions.map((x,i)=>'<div class="record" style="margin-top:5px;padding:8px;border:1px solid var(--line);border-radius:8px"><b>'+esc(x.productName)+'</b><div class="muted">'+esc(x.target)+' · dawka '+esc(x.minimumDose)+'–'+esc(x.maximumDose)+' '+esc(x.doseUnit)+'</div><button type="button" style="margin-top:5px;padding:7px" onclick="selectProductSuggestion('+i+')">Wybierz</button></div>').join('');
-  window._agrochemProductSuggestions=r.suggestions;
+  let html='';
+  if(r.suggestions?.length){
+   html+='<div class="muted">Potwierdzone zastosowania z zaimportowanego katalogu dla '+esc(crop)+' ('+r.count+')</div>'+r.suggestions.map((x,i)=>'<div class="record" style="margin-top:5px;padding:8px;border:1px solid var(--line);border-radius:8px"><b>'+esc(x.productName)+'</b><div class="muted">'+esc(x.target)+' · dawka '+esc(x.minimumDose)+'–'+esc(x.maximumDose)+' '+esc(x.doseUnit)+'</div><button type="button" style="margin-top:5px;padding:7px" onclick="selectProductSuggestion('+i+')">Wybierz preparat</button></div>').join('');
+  }
+  window._agrochemProductSuggestions=r.suggestions||[];
+  if(r.documents?.length){
+   html+='<div class="muted" style="margin-top:10px">Dokumenty MRiRW do ręcznego sprawdzenia ('+r.documentCount+'). Nie są automatycznie potwierdzonymi zastosowaniami.</div>'+r.documents.map((x,i)=>'<div class="record" style="margin-top:5px;padding:8px;border:1px solid var(--line);border-radius:8px"><b>'+esc(x.productName)+'</b><div class="muted">Oryginalna etykieta MRiRW</div><button type="button" style="margin-top:5px;padding:7px" onclick="openMriRwLabelDoc('+i+')">Otwórz etykietę</button></div>').join('');
+   window._agrochemLabelDocuments=r.documents;
+  }
+  if(!html)html='Brak wyników. Katalog reguł: '+(r.catalogCount||0)+' rekordów. Pobierz etykiety MRiRW lub zaimportuj zweryfikowany katalog CSV.';
+  box.innerHTML=html;
  }catch(e){box.textContent='Błąd podpowiedzi: '+e.message;}
 }
+window.openMriRwLabelDoc=function(i){
+ const x=window._agrochemLabelDocuments?.[i];if(!x||!window.agrochem)return;
+ try{const r=JSON.parse(agrochem.openMriRwLabel(x.path));if(!r.success)throw new Error(r.error||'Nie można otworzyć etykiety');}
+ catch(e){alert('Nie można otworzyć etykiety: '+e.message);}
+};
 window.selectProductSuggestion=function(i){
  const x=window._agrochemProductSuggestions?.[i];if(!x)return;
  document.getElementById('product').value=x.productName;
