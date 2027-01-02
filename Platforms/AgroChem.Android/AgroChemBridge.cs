@@ -155,11 +155,11 @@ public sealed class AgroChemBridge : Java.Lang.Object
             {
                 using var page = GetWithRetry(pageUrl);
                 var html = WebUtility.HtmlDecode(page.Content.ReadAsStringAsync().GetAwaiter().GetResult());
-                foreach (Match anchor in Regex.Matches(html, @"<a\\b[^>]*href\\s*=\\s*[""']([^""']+)[""'][^>]*>(.*?)</a>", RegexOptions.IgnoreCase | RegexOptions.Singleline))
+                foreach (Match anchor in Regex.Matches(html, @"<a\b[^>]*href\s*=\s*[""']([^""']+)[""'][^>]*>(.*?)</a>", RegexOptions.IgnoreCase | RegexOptions.Singleline))
                 {
-                    var href = WebUtility.HtmlDecode(anchor.Groups[1].Value).Replace("\\u200b", "").Trim();
+                    var href = WebUtility.HtmlDecode(anchor.Groups[1].Value).Replace("\u200b", "").Trim();
                     var label = Regex.Replace(anchor.Groups[2].Value, "<.*?>", " ");
-                    label = WebUtility.HtmlDecode(label).Replace("\\u200b", " ");
+                    label = WebUtility.HtmlDecode(label).Replace("\u200b", " ");
                     if (!href.Contains(".zip", StringComparison.OrdinalIgnoreCase)) continue;
                     if (!(href.Contains("etykiet", StringComparison.OrdinalIgnoreCase)
                         || href.Contains("zezwolen", StringComparison.OrdinalIgnoreCase)
