@@ -145,7 +145,7 @@ public sealed class AgroChemBridge : Java.Lang.Object
         try
         {
             const string registerUrl = "https://www.gov.pl/web/rolnictwo/rejestr-rodkow-ochrony-roslin";
-            const string labelsUrl = "https://www.gov.pl/web/rolnictwo/etykiety-srodkow-ochrony-roslin.";
+            const string labelsUrl = "https://www.gov.pl/web/rolnictwo/etykiety-srodkow-ochrony-roslin";
             var candidatePages = new[] { registerUrl, labelsUrl };
             var candidates = new List<(string Url, string Page)>();
 
@@ -160,11 +160,15 @@ public sealed class AgroChemBridge : Java.Lang.Object
                     var href = WebUtility.HtmlDecode(anchor.Groups[1].Value).Replace("\u200b", "").Trim();
                     var label = Regex.Replace(anchor.Groups[2].Value, "<.*?>", " ");
                     label = WebUtility.HtmlDecode(label).Replace("\u200b", " ");
-                    if (!href.Contains(".zip", StringComparison.OrdinalIgnoreCase)) continue;
-                    if (!(href.Contains("etykiet", StringComparison.OrdinalIgnoreCase)
-                        || href.Contains("zezwolen", StringComparison.OrdinalIgnoreCase)
-                        || label.Contains("etykiet", StringComparison.OrdinalIgnoreCase)
-                        || label.Contains("zezwolen", StringComparison.OrdinalIgnoreCase))) continue;
+                    var isLabelAttachment = label.Contains("etykiet", StringComparison.OrdinalIgnoreCase)
+                        || href.Contains("etykiet", StringComparison.OrdinalIgnoreCase);
+                    var isZipAttachment = href.Contains(".zip", StringComparison.OrdinalIgnoreCase)
+                        || label.Contains(".zip", StringComparison.OrdinalIgnoreCase);
+                    var isAuthorizationAttachment = href.Contains("zezwolen", StringComparison.OrdinalIgnoreCase)
+                        || label.Contains("zezwolen", StringComparison.OrdinalIgnoreCase);
+                    // Gov.pl attachment URLs may not expose the original .zip extension.
+                    // Prefer the bulk-label attachment by its visible title; ZIP validity is checked after download.
+                    if (!isLabelAttachment && !(isZipAttachment && isAuthorizationAttachment)) continue;
                     var absolute = new System.Uri(new System.Uri(pageUrl), href).ToString();
                     candidates.Add((absolute, pageUrl));
                 }
