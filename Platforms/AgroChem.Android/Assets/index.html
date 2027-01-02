@@ -35,9 +35,10 @@ function refreshMriRwFiles(query=''){
     const box=document.getElementById('mrirwfiles');
     if(!r.success)throw new Error(r.error||'Błąd listy dokumentów');
     if(!r.downloaded){box.textContent='Najpierw pobierz archiwum z MRiRW.';return;}
-    box.innerHTML=r.files.length?r.files.map(f=>'<div class="record">📄 '+esc(f)+'</div>').join(''):'Brak dokumentów pasujących do wyszukiwania.';
+    box.innerHTML=r.files.length?r.files.map(f=>'<div class="record" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span style="min-width:0;overflow-wrap:anywhere">📄 '+esc(f)+'</span><button type="button" class="secondary" onclick="openMriRwLabel('+JSON.stringify(f).replace(/</g,'\\u003c')+')">Otwórz</button></div>').join(''):'Brak dokumentów pasujących do wyszukiwania.';
   }catch(e){document.getElementById('mrirwfiles').textContent='Błąd: '+e.message;}
 }
+function openMriRwLabel(path){try{const r=JSON.parse(agrochem.openMriRwLabel(path));if(!r.success)throw new Error(r.error||'Nie można otworzyć pliku.');}catch(e){document.getElementById('mrirwstatus').textContent=e.message;}}
 document.getElementById('downloadmrirw').onclick=()=>{
   const btn=document.getElementById('downloadmrirw'),status=document.getElementById('mrirwstatus');
   btn.disabled=true;btn.textContent='Pobieranie i rozpakowywanie…';status.textContent='Łączenie z oficjalną stroną MRiRW. Przy dużym archiwum może to potrwać kilka minut.';
