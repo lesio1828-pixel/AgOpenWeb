@@ -699,36 +699,40 @@ public sealed class AgroChemBridge : Java.Lang.Object
             const string registerUrl = "https://www.gov.pl/web/rolnictwo/rejestr-rodkow-ochrony-roslin";
             const string labelsUrl = "https://www.gov.pl/web/rolnictwo/etykiety-srodkow-ochrony-roslin";
             var candidatePages = new[] { registerUrl, labelsUrl };
-            var candidates = new List<(string Url, string Page)>();
+            var candidates = new List<(string Url, string Page, string Label)>();
 
-            // MRiRW publishes the bulk ZIP in the register. The separate labels page is
-            // also checked because the portal sometimes changes the placement of attachments.
+            // The current MRiRW register publishes the bulk file as
+            // "etykiety_listopad_2026.zip". Never select a page or a non-ZIP attachment
+            // merely because its title contains the word "etykiety".
             foreach (var pageUrl in candidatePages)
             {
                 using var page = GetWithRetry(pageUrl);
-                var html = WebUtility.HtmlDecode(page.Content.ReadAsStringAsync().GetAwaiter().GetResult());
-                foreach (Match anchor in Regex.Matches(html, @"<a\b[^>]*href\s*=\s*[""']([^""']+)[""'][^>]*>(.*?)</a>", RegexOptions.IgnoreCase | RegexOptions.Singleline))
+                var pageHtml = WebUtility.HtmlDecode(page.Content.ReadAsStringAsync().GetAwaiter().GetResult());
+                foreach (Match anchor in Regex.Matches(pageHtml, @"<a\b(?<attrs>[^>]*)>(?<body>.*?)</a>", RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant))
                 {
-                    var href = WebUtility.HtmlDecode(anchor.Groups[1].Value).Replace("\u200b", "").Trim();
-                    var label = Regex.Replace(anchor.Groups[2].Value, "<.*?>", " ");
-                    label = WebUtility.HtmlDecode(label).Replace("\u200b", " ");
-                    var isLabelAttachment = label.Contains("etykiet", StringComparison.OrdinalIgnoreCase)
-                        || href.Contains("etykiet", StringComparison.OrdinalIgnoreCase);
-                    var isZipAttachment = href.Contains(".zip", StringComparison.OrdinalIgnoreCase)
-                        || label.Contains(".zip", StringComparison.OrdinalIgnoreCase);
-                    var isAuthorizationAttachment = href.Contains("zezwolen", StringComparison.OrdinalIgnoreCase)
-                        || label.Contains("zezwolen", StringComparison.OrdinalIgnoreCase);
-                    // Gov.pl attachment URLs may not expose the original .zip extension.
-                    // Prefer the bulk-label attachment by its visible title; ZIP validity is checked after download.
-                    if (!isLabelAttachment && !(isZipAttachment && isAuthorizationAttachment)) continue;
-                    var absolute = new System.Uri(new System.Uri(pageUrl), href).ToString();
-                    candidates.Add((absolute, pageUrl));
+                    var hrefMatch = Regex.Match(anchor.Groups["attrs"].Value, @"\bhref\s*=\s*[""'](?<url>[^""']+)[""']", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+                    if (!hrefMatch.Success) continue;
+                    var href = WebUtility.HtmlDecode(hrefMatch.Groups["url"].Value).Replace("\u200b", "").Trim();
+                    var label = WebUtility.HtmlDecode(Regex.Replace(anchor.Groups["body"].Value, "<.*?>", " "))
+                        .Replace("\u200b", " ").Replace('\u00a0', ' ').Trim();
+                    var searchable = Uri.UnescapeDataString(label + " " + href);
+                    var isLabelArchive = searchable.Contains("etykiet", StringComparison.OrdinalIgnoreCase);
+                    var isZip = Regex.IsMatch(searchable, @"\.zip(?:[?#\s""']|$)", RegexOptions.IgnoreCase);
+                    if (!isLabelArchive || !isZip) continue;
+                    if (!Uri.TryCreate(new Uri(pageUrl), href, out var absoluteUri)
+                        || absoluteUri.Scheme != Uri.UriSchemeHttps
+                        || !(absoluteUri.Host.Equals("gov.pl", StringComparison.OrdinalIgnoreCase)
+                            || absoluteUri.Host.EndsWith(".gov.pl", StringComparison.OrdinalIgnoreCase))) continue;
+                    candidates.Add((absoluteUri.ToString(), pageUrl, label));
                 }
             }
 
             var selected = candidates
                 .DistinctBy(x => x.Url, StringComparer.OrdinalIgnoreCase)
-                .OrderByDescending(x => x.Url.Contains("etykiet", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(x => x.Label.Contains(".zip", StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(x => x.Label.Contains("etykiet", StringComparison.OrdinalIgnoreCase))
+                .ThenByDescending(x => x.Url, StringComparer.OrdinalIgnoreCase)
+                .Select(x => (x.Url, x.Page))
                 .FirstOrDefault();
             if (string.IsNullOrWhiteSpace(selected.Url))
                 return Error("Nie znaleziono archiwum ZIP etykiet na stronach MRiRW. Nie zmieniono dotychczas pobranych danych.");
@@ -744,6 +748,8 @@ public sealed class AgroChemBridge : Java.Lang.Object
 
             if (bytes.Length < 1000 || bytes.Length > 250 * 1024 * 1024)
                 return Error("Pobrany plik ma nieprawidłowy rozmiar (" + bytes.Length + " B). Dotychczasowe etykiety pozostawiono bez zmian.");
+            if (bytes.Length < 4 || bytes[0] != 0x50 || bytes[1] != 0x4B)
+                return Error("MRiRW zwróciło stronę lub plik inny niż ZIP (" + bytes.Length + " B). Nie zmieniono poprzednich etykiet.");
             using (var probe = new MemoryStream(bytes))
             using (var zip = new ZipArchive(probe, ZipArchiveMode.Read))
                 if (zip.Entries.Count == 0) return Error("Pobrany ZIP jest pusty. Dotychczasowe etykiety pozostawiono bez zmian.");
