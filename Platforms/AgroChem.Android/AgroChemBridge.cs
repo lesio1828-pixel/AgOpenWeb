@@ -166,12 +166,40 @@ public sealed class AgroChemBridge : Java.Lang.Object
                     x.MinimumBbch, x.MaximumBbch, x.MaximumApplications, x.MinimumIntervalDays,
                     x.PreHarvestIntervalDays, x.SourceTitle, x.SourceUrl, x.SourceRetrievedOn, x.LabelVersion
                 }).ToArray();
+            var officialUseMatches = new List<object>();
+            var useIndexPath = Path.Combine(_root, "use-index.json");
+            if (File.Exists(useIndexPath))
+            {
+                using var index = JsonDocument.Parse(File.ReadAllText(useIndexPath));
+                var root = index.RootElement;
+                if (root.TryGetProperty("records", out var rows) && rows.ValueKind == JsonValueKind.Array)
+                {
+                    var headers = root.TryGetProperty("headers", out var h) && h.ValueKind == JsonValueKind.Array
+                        ? h.EnumerateArray().Select(x => x.GetString() ?? "").ToArray() : Array.Empty<string>();
+                    var cropHeader = headers.FirstOrDefault(x => x.Contains("uprawa", StringComparison.OrdinalIgnoreCase));
+                    var targetHeader = headers.FirstOrDefault(x => x.Contains("agrofag", StringComparison.OrdinalIgnoreCase) || x.Contains("cel", StringComparison.OrdinalIgnoreCase));
+                    var nameHeader = headers.FirstOrDefault(x => x.Contains("nazwa", StringComparison.OrdinalIgnoreCase));
+                    foreach (var row in rows.EnumerateArray())
+                    {
+                        if (row.ValueKind != JsonValueKind.Object) continue;
+                        string Get(string? key) => key is not null && row.TryGetProperty(key, out var value) ? value.ToString().Trim() : "";
+                        var rowCrop = Get(cropHeader);
+                        var rowTarget = Get(targetHeader);
+                        var rowName = Get(nameHeader);
+                        if (rowName.Length == 0 || !rowCrop.Contains(cropKey, StringComparison.OrdinalIgnoreCase)
+                            || !rowTarget.Contains(targetKey, StringComparison.OrdinalIgnoreCase)) continue;
+                        officialUseMatches.Add(new { productName = rowName, crop = rowCrop, target = rowTarget });
+                        if (officialUseMatches.Count >= 100) break;
+                    }
+                }
+            }
             return JsonSerializer.Serialize(new
             {
-                success = true, count = suggestions.Length, suggestions,
+                success = true, count = suggestions.Length, suggestions, officialUseMatches,
+                officialUseCount = officialUseMatches.Count,
                 message = suggestions.Length == 0
-                    ? "Brak dokładnego dopasowania w zaimportowanym katalogu etykiet. Nie proponuję preparatów bez potwierdzonego zastosowania."
-                    : "Dopasowanie uprawy i agrofaga w tym samym rekordzie katalogu etykiet. Przed zabiegiem sprawdź pełną, aktualną etykietę."
+                    ? "Brak dokładnego dopasowania w zweryfikowanym katalogu etykiet."
+                    : "Dopasowanie uprawy i agrofaga w tym samym rekordzie zaimportowanego katalogu etykiet. Przed zabiegiem sprawdź pełną, aktualną etykietę."
             }, JsonOptions);
         }
         catch (Exception ex) { return Error(ex.Message); }
