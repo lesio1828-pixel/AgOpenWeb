@@ -1,4 +1,5 @@
 name: Build AgroChem GPS Android APK
+# Rebuild after WinForms-compatible MRiRW multi-sheet importer fix.
 on:
   workflow_dispatch:
   push:
