@@ -125,7 +125,7 @@ public sealed class AgroChemBridge : Java.Lang.Object
                     .Where(x => x.Name.StartsWith(prefixKey, StringComparison.OrdinalIgnoreCase))
                     .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
                     .Take(30)
-                    .Select(x => new { productName = x.Name, path = x.RelativePath })
+                    .Select(x => (object)new { productName = x.Name, path = x.RelativePath })
                     .ToArray()
                 : Array.Empty<object>();
             return JsonSerializer.Serialize(new { success = true, count = suggestions.Length, suggestions, documentCount = documents.Length, documents, catalogCount = catalog.Count }, JsonOptions);
