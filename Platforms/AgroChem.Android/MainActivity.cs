@@ -12,6 +12,8 @@ public sealed class MainActivity : Activity
 {
     private WebView? _web;
     private const int LocationRequestCode = 4102;
+    private GeolocationPermissions.ICallback? _pendingGeoCallback;
+    private string? _pendingGeoOrigin;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -35,8 +37,6 @@ public sealed class MainActivity : Activity
         web.AddJavascriptInterface(new AgroChemBridge(this), "agrochem");
         web.SetBackgroundColor(global::Android.Graphics.Color.ParseColor("#101813"));
         SetContentView(web);
-        if (CheckSelfPermission(global::Android.Manifest.Permission.AccessFineLocation) != global::Android.Content.PM.Permission.Granted)
-            RequestPermissions(new[] { global::Android.Manifest.Permission.AccessFineLocation, global::Android.Manifest.Permission.AccessCoarseLocation }, LocationRequestCode);
         web.LoadUrl("file:///android_asset/index.html");
     }
 
@@ -76,15 +76,34 @@ public sealed class MainActivity : Activity
         {
             var fine = activity.CheckSelfPermission(global::Android.Manifest.Permission.AccessFineLocation) == global::Android.Content.PM.Permission.Granted;
             var coarse = activity.CheckSelfPermission(global::Android.Manifest.Permission.AccessCoarseLocation) == global::Android.Content.PM.Permission.Granted;
-            callback?.Invoke(origin, fine || coarse, false);
+            if (fine || coarse)
+            {
+                callback?.Invoke(origin, true, false);
+                return;
+            }
+            // WebView asks for location before Android's runtime permission dialog may have completed.
+            // Hold its callback and answer only after the user makes the system-level decision.
+            activity._pendingGeoOrigin = origin;
+            activity._pendingGeoCallback = callback;
+            activity.RequestPermissions(new[] { global::Android.Manifest.Permission.AccessFineLocation, global::Android.Manifest.Permission.AccessCoarseLocation }, LocationRequestCode);
         }
     }
 
     public override void OnRequestPermissionsResult(int requestCode, string[] permissions, global::Android.Content.PM.Permission[] grantResults)
     {
         base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == LocationRequestCode && grantResults.Any(x => x == global::Android.Content.PM.Permission.Granted))
-            _web?.EvaluateJavascript("document.getElementById('mapstatus').textContent='Dostęp do GPS przyznany.';", null);
+        if (requestCode == LocationRequestCode)
+        {
+            var fine = CheckSelfPermission(global::Android.Manifest.Permission.AccessFineLocation) == global::Android.Content.PM.Permission.Granted;
+            var coarse = CheckSelfPermission(global::Android.Manifest.Permission.AccessCoarseLocation) == global::Android.Content.PM.Permission.Granted;
+            _pendingGeoCallback?.Invoke(_pendingGeoOrigin, fine || coarse, false);
+            _pendingGeoCallback = null;
+            _pendingGeoOrigin = null;
+            if (fine || coarse)
+                _web?.EvaluateJavascript("(()=>{const s=document.getElementById('mapstatus');if(s)s.textContent='Dostęp do GPS przyznany.';})()", null);
+            else
+                _web?.EvaluateJavascript("(()=>{const s=document.getElementById('mapstatus');if(s)s.textContent='Brak zgody na lokalizację. Włącz uprawnienie Lokalizacja w ustawieniach aplikacji.';})()", null);
+        }
     }
 
     public override void OnBackPressed()
