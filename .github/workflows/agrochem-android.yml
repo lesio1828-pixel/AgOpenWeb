@@ -9,6 +9,10 @@ on:
       - '.github/workflows/agrochem-android.yml'
 permissions:
   contents: write
+
+concurrency:
+  group: agrochem-android-release
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-24.04
