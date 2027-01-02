@@ -31,6 +31,22 @@ jobs:
         run: dotnet workload install android
       - name: Restore
         run: dotnet restore Platforms/AgroChem.Android/AgroChem.Android.csproj
+      - name: Download pinned offline map libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p Platforms/AgroChem.Android/Assets/vendor/leaflet/images
+          mkdir -p Platforms/AgroChem.Android/Assets/vendor/proj4
+          base="https://cdn.jsdelivr.net/npm"
+          curl --fail --location --retry 3 "$base/leaflet@1.9.4/dist/leaflet.js" -o Platforms/AgroChem.Android/Assets/vendor/leaflet/leaflet.js
+          curl --fail --location --retry 3 "$base/leaflet@1.9.4/dist/leaflet.css" -o Platforms/AgroChem.Android/Assets/vendor/leaflet/leaflet.css
+          curl --fail --location --retry 3 "$base/proj4@2.9.2/dist/proj4.js" -o Platforms/AgroChem.Android/Assets/vendor/proj4/proj4.min.js
+          for image in layers.png layers-2x.png marker-icon.png marker-icon-2x.png marker-shadow.png; do
+            curl --fail --location --retry 3 "$base/leaflet@1.9.4/dist/images/$image" -o "Platforms/AgroChem.Android/Assets/vendor/leaflet/images/$image"
+          done
+          test "$(wc -c < Platforms/AgroChem.Android/Assets/vendor/leaflet/leaflet.js)" -gt 100000
+          test "$(wc -c < Platforms/AgroChem.Android/Assets/vendor/proj4/proj4.min.js)" -gt 10000
+          grep -q "leaflet" Platforms/AgroChem.Android/Assets/vendor/leaflet/leaflet.css
       - name: Build APK
         run: dotnet publish Platforms/AgroChem.Android/AgroChem.Android.csproj -c Debug -f net10.0-android -o publish/agrochem --verbosity normal
       - name: Sign APK for device testing
