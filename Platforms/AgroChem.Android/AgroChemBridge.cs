@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Android.Webkit;
 using Android.App;
 using Android.Content;
@@ -97,6 +98,13 @@ public sealed class AgroChemBridge : Java.Lang.Object
             if (prefixKey.Length == 0)
                 return JsonSerializer.Serialize(new { success = true, count = 0, suggestions = Array.Empty<object>() }, JsonOptions);
             var catalog = _labels.GetAll();
+            var productIndexPath = Path.Combine(_root, "product-index.json");
+            var registeredProducts = File.Exists(productIndexPath)
+                ? JsonSerializer.Deserialize<string[]>(File.ReadAllText(productIndexPath), JsonOptions) ?? Array.Empty<string>()
+                : Array.Empty<string>();
+            var registeredMatches = registeredProducts
+                .Where(x => x.StartsWith(prefixKey, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).Take(30).ToArray();
             var suggestions = catalog
                 .Where(x => (string.IsNullOrWhiteSpace(cropKey) || string.Equals(x.Crop.Trim(), cropKey, StringComparison.OrdinalIgnoreCase))
                     && x.ProductName.Trim().StartsWith(prefixKey, StringComparison.OrdinalIgnoreCase))
@@ -128,7 +136,7 @@ public sealed class AgroChemBridge : Java.Lang.Object
                     .Select(x => (object)new { productName = x.Name, path = x.RelativePath })
                     .ToArray()
                 : Array.Empty<object>();
-            return JsonSerializer.Serialize(new { success = true, count = suggestions.Length, suggestions, documentCount = documents.Length, documents, catalogCount = catalog.Count }, JsonOptions);
+            return JsonSerializer.Serialize(new { success = true, count = suggestions.Length, suggestions, registeredProducts = registeredMatches, registeredProductCount = registeredMatches.Length, registerImported = registeredProducts.Length > 0, documentCount = documents.Length, documents, catalogCount = catalog.Count }, JsonOptions);
         }
         catch (Exception ex) { return Error(ex.Message); }
     }
@@ -220,6 +228,144 @@ public sealed class AgroChemBridge : Java.Lang.Object
         catch (Exception ex) { return Error(ex.Message); }
     }
 
+
+    // Downloads and indexes the two official MRiRW XLSX datasets independently
+    // from reviewed label rules. Registry names never become dose/use recommendations.
+    [JavascriptInterface, Export("downloadMriRwCatalog")]
+    public string DownloadMriRwCatalog()
+    {
+        try
+        {
+            const string registerPage = "https://www.gov.pl/web/rolnictwo/rejestr-rodkow-ochrony-roslin";
+            const string usePage = "https://www.gov.pl/web/rolnictwo/wyszukiwarka-srodkow-ochrony-roslin.";
+            var registerUrl = FindXlsxAttachment(registerPage, "rejestr_sor");
+            var useUrl = FindXlsxAttachment(usePage, "rejestr_zastosowanie");
+            var registerBytes = DownloadBytes(registerUrl, 15 * 1024 * 1024);
+            var useBytes = DownloadBytes(useUrl, 30 * 1024 * 1024);
+            var registerRows = ReadFirstWorksheet(registerBytes);
+            var useRows = ReadFirstWorksheet(useBytes);
+            if (registerRows.Count < 2 || useRows.Count < 2)
+                throw new InvalidDataException("Plik XLSX nie zawiera danych w pierwszym arkuszu.");
+            var registerHeader = registerRows[0];
+            var nameColumn = registerHeader.FindIndex(x =>
+                x.Contains("nazwa środka", StringComparison.OrdinalIgnoreCase) ||
+                x.Contains("nazwa preparatu", StringComparison.OrdinalIgnoreCase));
+            if (nameColumn < 0)
+                nameColumn = registerHeader.FindIndex(x => x.Equals("nazwa", StringComparison.OrdinalIgnoreCase));
+            if (nameColumn < 0) throw new InvalidDataException("Nie znaleziono kolumny z nazwą środka w rejestrze MRiRW.");
+            var names = registerRows.Skip(1).Where(row => row.Count > nameColumn)
+                .Select(row => row[nameColumn].Trim()).Where(x => x.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
+            if (names.Length < 100) throw new InvalidDataException("Rejestr zawiera podejrzanie mało nazw preparatów; poprzedni indeks pozostawiono bez zmian.");
+            var uses = useRows.Skip(1).Where(row => row.Any(x => !string.IsNullOrWhiteSpace(x)))
+                .Select(row => useRows[0].Select((header, i) => (header, value: i < row.Count ? row[i] : ""))
+                    .Where(x => !string.IsNullOrWhiteSpace(x.header))
+                    .ToDictionary(x => x.header, x => x.value, StringComparer.OrdinalIgnoreCase)).ToArray();
+            if (uses.Length < 100) throw new InvalidDataException("Plik zastosowań zawiera podejrzanie mało rekordów; poprzedni indeks pozostawiono bez zmian.");
+            var retrieved = DateTimeOffset.UtcNow;
+            WriteJsonAtomically(Path.Combine(_root, "product-index.json"), names);
+            WriteJsonAtomically(Path.Combine(_root, "use-index.json"), new { source = usePage, retrievedAt = retrieved, headers = useRows[0], records = uses });
+            WriteJsonAtomically(Path.Combine(_root, "mrirw-catalog-source.json"), new
+            {
+                registerSource = registerPage, registerDownload = registerUrl, registerSha256 = AgroChemDataSources.CalculateSha256(registerBytes),
+                useSource = usePage, useDownload = useUrl, useSha256 = AgroChemDataSources.CalculateSha256(useBytes),
+                retrievedAt = retrieved, registerProducts = names.Length, useRecords = uses.Length
+            });
+            return JsonSerializer.Serialize(new { success = true, registeredProducts = names.Length, useRecords = uses.Length, retrievedAt = retrieved }, JsonOptions);
+        }
+        catch (Exception ex) { return Error("Nie udało się pobrać katalogu MRiRW: " + ex.Message + ". Poprzedni katalog pozostawiono bez zmian."); }
+    }
+
+    private static string FindXlsxAttachment(string pageUrl, string fileHint)
+    {
+        using var page = GetWithRetry(pageUrl);
+        var html = WebUtility.HtmlDecode(page.Content.ReadAsStringAsync().GetAwaiter().GetResult());
+        foreach (Match anchor in Regex.Matches(html, @"<a\\b[^>]*href\\s*=\\s*[""']([^""']+)[""'][^>]*>(.*?)</a>", RegexOptions.IgnoreCase | RegexOptions.Singleline))
+        {
+            var href = WebUtility.HtmlDecode(anchor.Groups[1].Value).Replace("\\u200b", "").Trim();
+            var label = WebUtility.HtmlDecode(Regex.Replace(anchor.Groups[2].Value, "<.*?>", " ")).Replace("\\u200b", " ");
+            if (!(href.Contains(".xlsx", StringComparison.OrdinalIgnoreCase) || label.Contains(".xlsx", StringComparison.OrdinalIgnoreCase))) continue;
+            if (!(href.Contains(fileHint, StringComparison.OrdinalIgnoreCase) || label.Contains(fileHint, StringComparison.OrdinalIgnoreCase)
+                || (fileHint == "rejestr_zastosowanie" && label.Contains("plik źródłowy wyszukiwarki", StringComparison.OrdinalIgnoreCase)))) continue;
+            return new System.Uri(new System.Uri(pageUrl), href).ToString();
+        }
+        throw new FileNotFoundException("Nie znaleziono załącznika XLSX (" + fileHint + ") na stronie MRiRW.");
+    }
+
+    private static byte[] DownloadBytes(string url, int maxBytes)
+    {
+        using var response = GetWithRetry(url, HttpCompletionOption.ResponseHeadersRead);
+        using var input = response.Content.ReadAsStream();
+        using var output = new MemoryStream();
+        var buffer = new byte[81920];
+        int read;
+        while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            if (output.Length + read > maxBytes) throw new InvalidDataException("Pobrany plik przekracza limit rozmiaru.");
+            output.Write(buffer, 0, read);
+        }
+        var bytes = output.ToArray();
+        if (bytes.Length < 1000) throw new InvalidDataException("Pobrany XLSX jest zbyt mały.");
+        using var probe = new MemoryStream(bytes);
+        using var zip = new ZipArchive(probe, ZipArchiveMode.Read);
+        if (!zip.Entries.Any(x => x.FullName.StartsWith("xl/worksheets/", StringComparison.Ordinal)))
+            throw new InvalidDataException("Pobrany plik nie jest prawidłowym arkuszem XLSX.");
+        return bytes;
+    }
+
+    private static List<List<string>> ReadFirstWorksheet(byte[] bytes)
+    {
+        using var stream = new MemoryStream(bytes);
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
+        var shared = new List<string>();
+        var sharedEntry = archive.GetEntry("xl/sharedStrings.xml");
+        if (sharedEntry is not null)
+        {
+            using var input = sharedEntry.Open();
+            var doc = XDocument.Load(input);
+            XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            shared = doc.Descendants(ns + "si").Select(si => string.Concat(si.Descendants(ns + "t").Select(t => t.Value))).ToList();
+        }
+        var sheet = archive.GetEntry("xl/worksheets/sheet1.xml")
+            ?? archive.Entries.FirstOrDefault(x => x.FullName.StartsWith("xl/worksheets/sheet", StringComparison.Ordinal) && x.FullName.EndsWith(".xml", StringComparison.Ordinal))
+            ?? throw new InvalidDataException("Brak arkusza w pliku XLSX.");
+        using var sheetStream = sheet.Open();
+        var sheetDoc = XDocument.Load(sheetStream);
+        XNamespace main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        var rows = new List<List<string>>();
+        foreach (var row in sheetDoc.Descendants(main + "sheetData").Elements(main + "row"))
+        {
+            var cells = new SortedDictionary<int, string>();
+            foreach (var cell in row.Elements(main + "c"))
+            {
+                var reference = (string?)cell.Attribute("r") ?? "";
+                var column = 0;
+                foreach (var ch in reference.TakeWhile(char.IsLetter)) column = column * 26 + char.ToUpperInvariant(ch) - 'A' + 1;
+                if (column == 0) continue;
+                column--;
+                var type = (string?)cell.Attribute("t");
+                var value = type == "inlineStr"
+                    ? string.Concat(cell.Descendants(main + "t").Select(t => t.Value))
+                    : (string?)cell.Element(main + "v") ?? "";
+                if (type == "s" && int.TryParse(value, out var index) && index >= 0 && index < shared.Count) value = shared[index];
+                cells[column] = value;
+            }
+            if (cells.Count == 0) continue;
+            var values = Enumerable.Range(0, cells.Keys.Max() + 1).Select(i => cells.TryGetValue(i, out var value) ? value : "").ToList();
+            rows.Add(values);
+        }
+        if (rows.Count == 0) return rows;
+        var headerRow = rows.FindIndex(r => r.Count > 1 && r.Count(x => !string.IsNullOrWhiteSpace(x)) > 1);
+        if (headerRow > 0) rows = rows.Skip(headerRow).ToList();
+        return rows;
+    }
+
+    private static void WriteJsonAtomically(string path, object value)
+    {
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(value, JsonOptions), new UTF8Encoding(false));
+        File.Move(temp, path, overwrite: true);
+    }
 
     [JavascriptInterface, Export("downloadMriRwLabels")]
     public string DownloadMriRwLabels()
