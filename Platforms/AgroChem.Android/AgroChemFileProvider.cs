@@ -6,12 +6,12 @@ using Android.OS;
 
 namespace AgroChem.Android;
 
-[Android.Runtime.Register("com/agrochem/gps/AgroChemFileProvider", DoNotGenerateAcw = true)]
+[global::Android.Runtime.Register("com/agrochem/gps/AgroChemFileProvider", DoNotGenerateAcw = true)]
 public sealed class AgroChemFileProvider : ContentProvider
 {
     public override bool OnCreate() => true;
 
-    public override ParcelFileDescriptor? OpenFile(Android.Net.Uri? uri, string? mode)
+    public override ParcelFileDescriptor? OpenFile(global::Android.Net.Uri? uri, string? mode)
     {
         if (uri == null || mode != "r") throw new FileNotFoundException();
         var token = uri.LastPathSegment ?? throw new FileNotFoundException();
@@ -24,7 +24,7 @@ public sealed class AgroChemFileProvider : ContentProvider
         return ParcelFileDescriptor.Open(file, ParcelFileMode.ReadOnly);
     }
 
-    public override string? GetType(Android.Net.Uri? uri)
+    public override string? GetType(global::Android.Net.Uri? uri)
     {
         var token = uri?.LastPathSegment ?? "";
         try
@@ -42,8 +42,8 @@ public sealed class AgroChemFileProvider : ContentProvider
         catch { return null; }
     }
 
-    public override ICursor? Query(Android.Net.Uri? uri, string[]? projection, string? selection, string[]? selectionArgs, string? sortOrder) => null;
-    public override Android.Net.Uri? Insert(Android.Net.Uri? uri, ContentValues? values) => throw new NotSupportedException();
-    public override int Delete(Android.Net.Uri? uri, string? selection, string[]? selectionArgs) => throw new NotSupportedException();
-    public override int Update(Android.Net.Uri? uri, ContentValues? values, string? selection, string[]? selectionArgs) => throw new NotSupportedException();
+    public override ICursor? Query(global::Android.Net.Uri? uri, string[]? projection, string? selection, string[]? selectionArgs, string? sortOrder) => null;
+    public override global::Android.Net.Uri? Insert(global::Android.Net.Uri? uri, ContentValues? values) => throw new NotSupportedException();
+    public override int Delete(global::Android.Net.Uri? uri, string? selection, string[]? selectionArgs) => throw new NotSupportedException();
+    public override int Update(global::Android.Net.Uri? uri, ContentValues? values, string? selection, string[]? selectionArgs) => throw new NotSupportedException();
 }
