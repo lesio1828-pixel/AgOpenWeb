@@ -1,6 +1,7 @@
 using Android.App;
 using Android.OS;
 using Android.Webkit;
+using System.Text.Json;
 
 namespace AgroChem.Android;
 
@@ -37,6 +38,16 @@ public sealed class MainActivity : Activity
         if (CheckSelfPermission(global::Android.Manifest.Permission.AccessFineLocation) != global::Android.Content.PM.Permission.Granted)
             RequestPermissions(new[] { global::Android.Manifest.Permission.AccessFineLocation, global::Android.Manifest.Permission.AccessCoarseLocation }, LocationRequestCode);
         web.LoadUrl("file:///android_asset/index.html");
+    }
+
+    internal void NotifyDownloadFinished(string kind, string resultJson)
+    {
+        var kindJson = JsonSerializer.Serialize(kind);
+        var resultJsonLiteral = JsonSerializer.Serialize(resultJson);
+        RunOnUiThread(() =>
+        {
+            _web?.EvaluateJavascript($"window.agrochemDownloadFinished && window.agrochemDownloadFinished({kindJson}, {resultJsonLiteral});", null);
+        });
     }
 
     private sealed class AgroChemChromeClient(MainActivity activity) : WebChromeClient
