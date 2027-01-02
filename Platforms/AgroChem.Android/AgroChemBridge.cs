@@ -5,6 +5,9 @@ using System.Net;
 using System.Net.Http;
 using System.Text.RegularExpressions;
 using Android.Webkit;
+using Android.App;
+using Android.Content;
+using Android.Net;
 using Java.Interop;
 using AgOpenWeb.Models.AgroChem;
 using AgOpenWeb.Services.AgroChem;
@@ -23,10 +26,13 @@ public sealed class AgroChemBridge : Java.Lang.Object
     private readonly AgroChemTreatmentStore _treatments;
     private readonly AgroChemLabelCatalog _labels;
     private readonly string _root;
+    private readonly Activity _activity;
     private static readonly HttpClient Http = new(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All }) { Timeout = TimeSpan.FromMinutes(5) };
 
-    public AgroChemBridge(string appDataPath)
+    public AgroChemBridge(Activity activity)
     {
+        _activity = activity;
+        var appDataPath = activity.FilesDir!.AbsolutePath;
         var root = Path.Combine(appDataPath, "AgroChem");
         _root = root;
         Directory.CreateDirectory(root);
@@ -176,6 +182,29 @@ public sealed class AgroChemBridge : Java.Lang.Object
             return JsonSerializer.Serialize(new { success = true, downloaded = true, files }, JsonOptions);
         }
         catch (Exception ex) { return Error(ex.Message); }
+    }
+
+
+    [JavascriptInterface, Export("openMriRwLabel")]
+    public string OpenMriRwLabel(string relativePath)
+    {
+        try
+        {
+            var dir = Path.GetFullPath(Path.Combine(_root, "mrirw-labels"));
+            var file = Path.GetFullPath(Path.Combine(dir, (relativePath ?? string.Empty).Replace('/', Path.DirectorySeparatorChar)));
+            if (!file.StartsWith(dir + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !File.Exists(file))
+                throw new FileNotFoundException("Nie znaleziono etykiety.");
+            var ext = Path.GetExtension(file).ToLowerInvariant();
+            var mime = ext switch { ".pdf" => "application/pdf", ".doc" => "application/msword", ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document", _ => throw new InvalidDataException("Nieobsługiwany format etykiety.") };
+            var token = Convert.ToBase64String(Encoding.UTF8.GetBytes(Path.GetRelativePath(dir, file))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            var uri = Android.Net.Uri.Parse("content://com.agrochem.gps.files/label/" + token);
+            var intent = new Intent(Intent.ActionView);
+            intent.SetDataAndType(uri, mime);
+            intent.AddFlags(ActivityFlags.GrantReadUriPermission);
+            _activity.StartActivity(Intent.CreateChooser(intent, "Otwórz etykietę MRiRW"));
+            return JsonSerializer.Serialize(new { success = true }, JsonOptions);
+        }
+        catch (Exception ex) { return Error("Nie można otworzyć etykiety: " + ex.Message); }
     }
 
     private static string Error(string message) => JsonSerializer.Serialize(new { success = false, error = message }, JsonOptions);
