@@ -205,6 +205,16 @@ public sealed class AgroChemBridge : Java.Lang.Object
         catch (Exception ex) { return Error(ex.Message); }
     }
 
+    [JavascriptInterface, Export("validateLabelAsync")]
+    public void ValidateLabelAsync(string json)
+    {
+        _ = Task.Run(() =>
+        {
+            var result = ValidateLabel(json);
+            if (_activity is MainActivity main) main.NotifyLabelCheckFinished(result);
+        });
+    }
+
     [JavascriptInterface, Export("validateLabel")]
     public string ValidateLabel(string json)
     {
