@@ -21,7 +21,7 @@ public sealed class AgroChemFileProvider : ContentProvider
         var file = Path.GetFullPath(Path.Combine(root, relative));
         if (!file.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !File.Exists(file))
             throw new FileNotFoundException("Nie znaleziono etykiety.");
-        return ParcelFileDescriptor.Open(file, ParcelFileMode.ReadOnly);
+        return ParcelFileDescriptor.Open(new Java.IO.File(file), ParcelFileMode.ReadOnly);
     }
 
     public override string? GetType(global::Android.Net.Uri? uri)
