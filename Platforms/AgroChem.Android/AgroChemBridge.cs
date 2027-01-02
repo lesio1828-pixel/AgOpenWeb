@@ -87,6 +87,36 @@ public sealed class AgroChemBridge : Java.Lang.Object
         catch (Exception ex) { return Error(ex.Message); }
     }
 
+    [JavascriptInterface, Export("getProductSuggestions")]
+    public string GetProductSuggestions(string crop, string prefix)
+    {
+        try
+        {
+            var cropKey = (crop ?? string.Empty).Trim();
+            var prefixKey = (prefix ?? string.Empty).Trim();
+            if (prefixKey.Length == 0)
+                return JsonSerializer.Serialize(new { success = true, count = 0, suggestions = Array.Empty<object>() }, JsonOptions);
+            var suggestions = _labels.GetAll()
+                .Where(x => (string.IsNullOrWhiteSpace(cropKey) || string.Equals(x.Crop.Trim(), cropKey, StringComparison.OrdinalIgnoreCase))
+                    && x.ProductName.Trim().StartsWith(prefixKey, StringComparison.OrdinalIgnoreCase))
+                .GroupBy(x => new { x.AuthorizationNumber, x.ProductName, x.Crop, x.Target, x.LabelVersion })
+                .Select(g => g.OrderByDescending(x => x.SourceRetrievedOn).First())
+                .OrderBy(x => x.ProductName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(x => x.Target, StringComparer.OrdinalIgnoreCase)
+                .Take(30)
+                .Select(x => new
+                {
+                    x.ProductName, x.AuthorizationNumber, x.Crop, x.Target, x.DoseUnit,
+                    x.MinimumDose, x.MaximumDose, x.MinimumBbch, x.MaximumBbch,
+                    x.MaximumApplications, x.MinimumIntervalDays, x.PreHarvestIntervalDays,
+                    x.AuthorizationValidFrom, x.AuthorizationValidTo, x.SourceTitle, x.SourceUrl,
+                    x.SourceRetrievedOn, x.LabelVersion
+                }).ToArray();
+            return JsonSerializer.Serialize(new { success = true, count = suggestions.Length, suggestions }, JsonOptions);
+        }
+        catch (Exception ex) { return Error(ex.Message); }
+    }
+
     [JavascriptInterface, Export("getLabelSuggestions")]
     public string GetLabelSuggestions(string crop, string target)
     {
