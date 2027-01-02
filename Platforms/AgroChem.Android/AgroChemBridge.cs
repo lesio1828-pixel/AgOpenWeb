@@ -87,6 +87,42 @@ public sealed class AgroChemBridge : Java.Lang.Object
         catch (Exception ex) { return Error(ex.Message); }
     }
 
+    [JavascriptInterface, Export("getLabelSuggestions")]
+    public string GetLabelSuggestions(string crop, string target)
+    {
+        try
+        {
+            var cropKey = (crop ?? string.Empty).Trim();
+            var targetKey = (target ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(cropKey) || string.IsNullOrWhiteSpace(targetKey))
+                return JsonSerializer.Serialize(new { success = true, count = 0, suggestions = Array.Empty<object>(), message = "Wybierz uprawę i wpisz agrofaga/cel zabiegu." }, JsonOptions);
+
+            // Match crop and target on the same reviewed label-use record. Never combine
+            // separate uses belonging to the same product into a false recommendation.
+            var suggestions = _labels.GetAll()
+                .Where(x => string.Equals(x.Crop.Trim(), cropKey, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(x.Target.Trim(), targetKey, StringComparison.OrdinalIgnoreCase))
+                .GroupBy(x => new { x.AuthorizationNumber, x.ProductName, x.Crop, x.Target, x.LabelVersion })
+                .Select(g => g.OrderByDescending(x => x.SourceRetrievedOn).First())
+                .OrderBy(x => x.ProductName, StringComparer.OrdinalIgnoreCase)
+                .Select(x => new
+                {
+                    x.ProductName, x.AuthorizationNumber, x.Crop, x.Target, x.DoseUnit,
+                    x.MinimumDose, x.MaximumDose, x.AuthorizationValidFrom, x.AuthorizationValidTo,
+                    x.MinimumBbch, x.MaximumBbch, x.MaximumApplications, x.MinimumIntervalDays,
+                    x.PreHarvestIntervalDays, x.SourceTitle, x.SourceUrl, x.SourceRetrievedOn, x.LabelVersion
+                }).ToArray();
+            return JsonSerializer.Serialize(new
+            {
+                success = true, count = suggestions.Length, suggestions,
+                message = suggestions.Length == 0
+                    ? "Brak dokładnego dopasowania w zaimportowanym katalogu etykiet. Nie proponuję preparatów bez potwierdzonego zastosowania."
+                    : "Dopasowanie uprawy i agrofaga w tym samym rekordzie katalogu etykiet. Przed zabiegiem sprawdź pełną, aktualną etykietę."
+            }, JsonOptions);
+        }
+        catch (Exception ex) { return Error(ex.Message); }
+    }
+
     [JavascriptInterface, Export("validateLabel")]
     public string ValidateLabel(string json)
     {
