@@ -268,40 +268,209 @@ public sealed class AgroChemBridge : Java.Lang.Object
             const string usePage = "https://www.gov.pl/web/rolnictwo/wyszukiwarka-srodkow-ochrony-roslin.";
             var registerUrl = FindXlsxAttachment(registerPage, "rejestr_sor");
             var useUrl = FindXlsxAttachment(usePage, "rejestr_zastosowanie");
-            var registerBytes = DownloadBytes(registerUrl, 15 * 1024 * 1024);
+            var registerBytes = DownloadBytes(registerUrl, 30 * 1024 * 1024);
             var useBytes = DownloadBytes(useUrl, 30 * 1024 * 1024);
-            var registerRows = ReadFirstWorksheet(registerBytes);
-            var useRows = ReadFirstWorksheet(useBytes);
-            if (registerRows.Count < 2 || useRows.Count < 2)
-                throw new InvalidDataException("Plik XLSX nie zawiera danych w pierwszym arkuszu.");
-            var registerHeader = registerRows[0];
-            var nameColumn = registerHeader.FindIndex(x =>
-                x.Contains("nazwa środka", StringComparison.OrdinalIgnoreCase) ||
-                x.Contains("nazwa preparatu", StringComparison.OrdinalIgnoreCase));
-            if (nameColumn < 0)
-                nameColumn = registerHeader.FindIndex(x => x.Equals("nazwa", StringComparison.OrdinalIgnoreCase));
-            if (nameColumn < 0) throw new InvalidDataException("Nie znaleziono kolumny z nazwą środka w rejestrze MRiRW.");
-            var names = registerRows.Skip(1).Where(row => row.Count > nameColumn)
-                .Select(row => row[nameColumn].Trim()).Where(x => x.Length > 0)
-                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
-            if (names.Length < 100) throw new InvalidDataException("Rejestr zawiera podejrzanie mało nazw preparatów; poprzedni indeks pozostawiono bez zmian.");
-            var uses = useRows.Skip(1).Where(row => row.Any(x => !string.IsNullOrWhiteSpace(x)))
-                .Select(row => useRows[0].Select((header, i) => (header, value: i < row.Count ? row[i] : ""))
-                    .Where(x => !string.IsNullOrWhiteSpace(x.header))
-                    .ToDictionary(x => x.header, x => x.value, StringComparer.OrdinalIgnoreCase)).ToArray();
-            if (uses.Length < 100) throw new InvalidDataException("Plik zastosowań zawiera podejrzanie mało rekordów; poprzedni indeks pozostawiono bez zmian.");
+
+            // Match the WinForms importer: inspect every workbook sheet and search
+            // the first 40 rows for the real header, not just row 1 of sheet1.xml.
+            var registerSheets = ReadWorksheets(registerBytes);
+            var useSheets = ReadWorksheets(useBytes);
+            var names = new List<string>();
+            foreach (var sheet in registerSheets)
+            {
+                var headerRow = -1;
+                var nameColumn = -1;
+                for (var row = 0; row < Math.Min(sheet.Count, 40); row++)
+                {
+                    for (var column = 0; column < sheet[row].Count; column++)
+                    {
+                        var header = NormalizeMriRwHeader(sheet[row][column]);
+                        if (!header.Contains("nazwa", StringComparison.Ordinal)
+                            || (!header.Contains("srod", StringComparison.Ordinal)
+                                && !header.Contains("produktu", StringComparison.Ordinal)))
+                            continue;
+                        headerRow = row;
+                        nameColumn = column;
+                        break;
+                    }
+                    if (headerRow >= 0) break;
+                }
+                if (headerRow < 0) continue;
+                for (var row = headerRow + 1; row < sheet.Count; row++)
+                {
+                    if (nameColumn >= sheet[row].Count) continue;
+                    var value = (sheet[row][nameColumn] ?? "").Trim();
+                    if (value.Length > 0) names.Add(value);
+                }
+                if (names.Count > 0) break;
+            }
+            var distinctNames = names.Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).ToArray();
+            if (distinctNames.Length < 100)
+                throw new InvalidDataException("Rejestr MRiRW nie zawiera kompletnej kolumny nazw preparatów (odczytano "
+                    + distinctNames.Length + "). Poprzedni indeks pozostawiono bez zmian.");
+
+            var requiredHeaders = new[]
+            {
+                "nazwa", "NrZezw", "TerminZezw", "TerminDoSprzedazy", "TerminDoStosowania",
+                "Rodzaj", "Substancja_czynna", "uprawa", "agrofag", "dawka", "termin",
+                "nazwa_grupy", "maloobszarowe", "metody_stosowania", "laczne_stosowanie",
+                "zastosowanie/uzytkownik", "srodek_mikrobiologiczny", "stosowanie_agrolotnicze"
+            };
+            string[]? useHeaders = null;
+            List<Dictionary<string, string>>? uses = null;
+            foreach (var sheet in useSheets)
+            {
+                for (var headerRow = 0; headerRow < Math.Min(sheet.Count, 40); headerRow++)
+                {
+                    var headers = sheet[headerRow].Select(x => (x ?? "").Trim().TrimStart('\uFEFF')).ToArray();
+                    if (!requiredHeaders.All(required => headers.Contains(required, StringComparer.OrdinalIgnoreCase)))
+                        continue;
+                    if (headers.Where(x => x.Length > 0).GroupBy(x => x, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1))
+                        throw new InvalidDataException("Plik zastosowań MRiRW zawiera powtórzone nagłówki.");
+                    useHeaders = headers;
+                    uses = new List<Dictionary<string, string>>();
+                    for (var rowIndex = headerRow + 1; rowIndex < sheet.Count; rowIndex++)
+                    {
+                        var row = sheet[rowIndex];
+                        if (row.All(string.IsNullOrWhiteSpace)) continue;
+                        var record = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        for (var column = 0; column < headers.Length; column++)
+                            if (!string.IsNullOrWhiteSpace(headers[column]))
+                                record[headers[column]] = column < row.Count ? row[column] : "";
+                        if (record.TryGetValue("nazwa", out var product) && !string.IsNullOrWhiteSpace(product)
+                            && record.TryGetValue("uprawa", out var crop) && !string.IsNullOrWhiteSpace(crop)
+                            && record.TryGetValue("agrofag", out var target) && !string.IsNullOrWhiteSpace(target))
+                            uses.Add(record);
+                    }
+                    break;
+                }
+                if (uses is not null) break;
+            }
+            if (uses is null || uses.Count < 100)
+                throw new InvalidDataException("Nie znaleziono kompletnego arkusza zastosowań MRiRW lub zawiera on zbyt mało rekordów ("
+                    + (uses?.Count ?? 0) + "). Poprzedni indeks pozostawiono bez zmian.");
+
             var retrieved = DateTimeOffset.UtcNow;
-            WriteJsonAtomically(Path.Combine(_root, "product-index.json"), names);
-            WriteJsonAtomically(Path.Combine(_root, "use-index.json"), new { source = usePage, retrievedAt = retrieved, headers = useRows[0], records = uses });
+            WriteJsonAtomically(Path.Combine(_root, "product-index.json"), distinctNames);
+            WriteJsonAtomically(Path.Combine(_root, "use-index.json"), new
+            {
+                source = usePage, retrievedAt = retrieved, headers = useHeaders, records = uses
+            });
             WriteJsonAtomically(Path.Combine(_root, "mrirw-catalog-source.json"), new
             {
-                registerSource = registerPage, registerDownload = registerUrl, registerSha256 = AgroChemDataSources.CalculateSha256(registerBytes),
-                useSource = usePage, useDownload = useUrl, useSha256 = AgroChemDataSources.CalculateSha256(useBytes),
-                retrievedAt = retrieved, registerProducts = names.Length, useRecords = uses.Length
+                registerSource = registerPage, registerDownload = registerUrl,
+                registerSha256 = AgroChemDataSources.CalculateSha256(registerBytes),
+                useSource = usePage, useDownload = useUrl,
+                useSha256 = AgroChemDataSources.CalculateSha256(useBytes),
+                retrievedAt = retrieved, registerProducts = distinctNames.Length, useRecords = uses.Count
             });
-            return JsonSerializer.Serialize(new { success = true, registeredProducts = names.Length, useRecords = uses.Length, retrievedAt = retrieved }, JsonOptions);
+            return JsonSerializer.Serialize(new
+            {
+                success = true, registeredProducts = distinctNames.Length,
+                useRecords = uses.Count, retrievedAt = retrieved
+            }, JsonOptions);
         }
-        catch (Exception ex) { return Error("Nie udało się pobrać katalogu MRiRW: " + ex.Message + ". Poprzedni katalog pozostawiono bez zmian."); }
+        catch (Exception ex)
+        {
+            return Error("Nie udało się pobrać kompletnego katalogu MRiRW: " + ex.Message
+                + ". Poprzedni katalog pozostawiono bez zmian.");
+        }
+    }
+
+    private static string NormalizeMriRwHeader(string value)
+    {
+        var builder = new StringBuilder();
+        foreach (var character in (value ?? "").Normalize(NormalizationForm.FormD))
+        {
+            var category = System.Globalization.CharUnicodeInfo.GetUnicodeCategory(character);
+            if (category is System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.Format)
+                continue;
+            if (char.IsLetterOrDigit(character)) builder.Append(char.ToLowerInvariant(character));
+        }
+        return builder.ToString();
+    }
+
+    private static List<List<List<string>>> ReadWorksheets(byte[] bytes)
+    {
+        using var stream = new MemoryStream(bytes, writable: false);
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
+        if (archive.Entries.Count > 256) throw new InvalidDataException("Skoroszyt ma zbyt wiele elementów ZIP.");
+        long expanded = 0;
+        foreach (var entry in archive.Entries)
+        {
+            expanded += entry.Length;
+            if (entry.Length > 20L * 1024 * 1024 || expanded > 30L * 1024 * 1024)
+                throw new InvalidDataException("Skoroszyt przekracza bezpieczny limit rozmiaru.");
+        }
+        XNamespace main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        XNamespace rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        XNamespace packageRel = "http://schemas.openxmlformats.org/package/2006/relationships";
+        var workbookEntry = archive.GetEntry("xl/workbook.xml")
+            ?? throw new InvalidDataException("Brak xl/workbook.xml.");
+        var relsEntry = archive.GetEntry("xl/_rels/workbook.xml.rels")
+            ?? throw new InvalidDataException("Brak relacji skoroszytu XLSX.");
+        XDocument LoadXml(ZipArchiveEntry entry)
+        {
+            using var input = entry.Open();
+            using var reader = System.Xml.XmlReader.Create(input, new System.Xml.XmlReaderSettings
+            {
+                DtdProcessing = System.Xml.DtdProcessing.Prohibit,
+                XmlResolver = null,
+                MaxCharactersInDocument = 20_000_000
+            });
+            return XDocument.Load(reader);
+        }
+        var workbook = LoadXml(workbookEntry);
+        var relationships = LoadXml(relsEntry);
+        var targets = relationships.Root?.Elements(packageRel + "Relationship")
+            .Where(x => x.Attribute("Id") is not null)
+            .ToDictionary(x => (string)x.Attribute("Id")!, x => (string?)x.Attribute("Target") ?? "",
+                StringComparer.Ordinal) ?? new Dictionary<string, string>();
+        var shared = new List<string>();
+        var sharedEntry = archive.GetEntry("xl/sharedStrings.xml");
+        if (sharedEntry is not null)
+            shared = LoadXml(sharedEntry).Descendants(main + "si")
+                .Select(si => string.Concat(si.Descendants(main + "t").Select(t => t.Value))).ToList();
+
+        var result = new List<List<List<string>>>();
+        foreach (var sheet in workbook.Descendants(main + "sheet"))
+        {
+            var relId = (string?)sheet.Attribute(rel + "id");
+            if (relId is null || !targets.TryGetValue(relId, out var target))
+                continue;
+            var normalized = target.Replace('\\', '/').TrimStart('/');
+            var sheetPath = normalized.StartsWith("xl/", StringComparison.Ordinal) ? normalized : "xl/" + normalized;
+            var entry = archive.GetEntry(sheetPath);
+            if (entry is null) continue;
+            var sheetDoc = LoadXml(entry);
+            var rows = new List<List<string>>();
+            foreach (var row in sheetDoc.Descendants(main + "sheetData").Elements(main + "row").Take(100_000))
+            {
+                var cells = new SortedDictionary<int, string>();
+                foreach (var cell in row.Elements(main + "c"))
+                {
+                    var reference = (string?)cell.Attribute("r") ?? "";
+                    var column = 0;
+                    foreach (var ch in reference.TakeWhile(char.IsLetter))
+                        column = column * 26 + char.ToUpperInvariant(ch) - 'A' + 1;
+                    if (column <= 0 || column > 64) continue;
+                    var value = (string?)cell.Element(main + "v") ?? "";
+                    var type = (string?)cell.Attribute("t");
+                    if (type == "inlineStr")
+                        value = string.Concat(cell.Descendants(main + "t").Select(t => t.Value));
+                    else if (type == "s" && int.TryParse(value, out var index) && index >= 0 && index < shared.Count)
+                        value = shared[index];
+                    cells[column - 1] = value;
+                }
+                if (cells.Count == 0) { rows.Add(new List<string>()); continue; }
+                rows.Add(Enumerable.Range(0, cells.Keys.Max() + 1)
+                    .Select(i => cells.TryGetValue(i, out var value) ? value : "").ToList());
+            }
+            result.Add(rows);
+        }
+        if (result.Count == 0) throw new InvalidDataException("XLSX nie zawiera odczytywalnych arkuszy.");
+        return result;
     }
 
     private static string FindXlsxAttachment(string pageUrl, string fileHint)
