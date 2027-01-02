@@ -50,6 +50,15 @@ public sealed class MainActivity : Activity
         });
     }
 
+    internal void NotifyLabelCheckFinished(string resultJson)
+    {
+        var resultJsonLiteral = JsonSerializer.Serialize(resultJson);
+        RunOnUiThread(() =>
+        {
+            _web?.EvaluateJavascript($"window.agrochemLabelCheckFinished && window.agrochemLabelCheckFinished({resultJsonLiteral});", null);
+        });
+    }
+
     private sealed class AgroChemChromeClient(MainActivity activity) : WebChromeClient
     {
         public override void OnGeolocationPermissionsShowPrompt(string? origin, GeolocationPermissions.ICallback? callback)
