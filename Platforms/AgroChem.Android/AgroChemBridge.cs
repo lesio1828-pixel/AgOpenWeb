@@ -1,5 +1,9 @@
 using System.Text;
 using System.Text.Json;
+using System.IO.Compression;
+using System.Net;
+using System.Net.Http;
+using System.Text.RegularExpressions;
 using Android.Webkit;
 using Java.Interop;
 using AgOpenWeb.Models.AgroChem;
@@ -18,10 +22,13 @@ public sealed class AgroChemBridge : Java.Lang.Object
 
     private readonly AgroChemTreatmentStore _treatments;
     private readonly AgroChemLabelCatalog _labels;
+    private readonly string _root;
+    private static readonly HttpClient Http = new(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All }) { Timeout = TimeSpan.FromMinutes(5) };
 
     public AgroChemBridge(string appDataPath)
     {
         var root = Path.Combine(appDataPath, "AgroChem");
+        _root = root;
         Directory.CreateDirectory(root);
         _treatments = new AgroChemTreatmentStore(Path.Combine(root, "treatments.json"));
         _labels = new AgroChemLabelCatalog(Path.Combine(root, "label-catalog.json"));
@@ -86,6 +93,87 @@ public sealed class AgroChemBridge : Java.Lang.Object
                 .Select(g => g.Last()).ToArray();
             _labels.Replace(merged);
             return JsonSerializer.Serialize(new { success = true, imported = imported.Records.Count, total = merged.Length, errors = imported.Errors }, JsonOptions);
+        }
+        catch (Exception ex) { return Error(ex.Message); }
+    }
+
+
+    [JavascriptInterface, Export("downloadMriRwLabels")]
+    public string DownloadMriRwLabels()
+    {
+        try
+        {
+            const string pageUrl = "https://www.gov.pl/web/rolnictwo/rejestr-rodkow-ochrony-roslin";
+            using var page = Http.GetAsync(pageUrl).GetAwaiter().GetResult();
+            page.EnsureSuccessStatusCode();
+            var html = page.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            var links = Regex.Matches(html, @"href\\s*=\\s*[""']([^""']+\.zip(?:\?[^""']*)?)[""']", RegexOptions.IgnoreCase)
+                .Select(m => WebUtility.HtmlDecode(m.Groups[1].Value))
+                .Where(x => x.Contains("etykiet", StringComparison.OrdinalIgnoreCase) || x.Contains("zezwolen", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+            if (links.Length == 0)
+                return Error("MRiRW nie udostępniło na stronie rejestru linku do archiwum ZIP etykiet. Spróbuj ponownie później.");
+            var sourceUrl = new Uri(new Uri(pageUrl), links[0]).ToString();
+            using var response = Http.GetAsync(sourceUrl, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+            response.EnsureSuccessStatusCode();
+            var bytes = response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+            if (bytes.Length < 1000 || bytes.Length > 250 * 1024 * 1024)
+                return Error("Pobrany plik ma nieprawidłowy rozmiar.");
+            using (var probe = new MemoryStream(bytes))
+            using (var zip = new ZipArchive(probe, ZipArchiveMode.Read))
+                if (zip.Entries.Count == 0) return Error("Archiwum etykiet jest puste lub uszkodzone.");
+
+            var baseDir = Path.Combine(_root, "mrirw-labels");
+            var staging = baseDir + ".new";
+            if (Directory.Exists(staging)) Directory.Delete(staging, true);
+            Directory.CreateDirectory(staging);
+            var extracted = 0;
+            var total = 0L;
+            using (var stream = new MemoryStream(bytes))
+            using (var archive = new ZipArchive(stream, ZipArchiveMode.Read))
+            {
+                foreach (var entry in archive.Entries)
+                {
+                    if (string.IsNullOrEmpty(entry.Name)) continue;
+                    if (++extracted > 50000) throw new InvalidDataException("Archiwum zawiera zbyt wiele plików.");
+                    total += entry.Length;
+                    if (total > 500 * 1024 * 1024) throw new InvalidDataException("Rozpakowane archiwum przekracza limit 500 MB.");
+                    var target = Path.GetFullPath(Path.Combine(staging, entry.FullName));
+                    var prefix = Path.GetFullPath(staging) + Path.DirectorySeparatorChar;
+                    if (!target.StartsWith(prefix, StringComparison.Ordinal)) throw new InvalidDataException("Nieprawidłowa ścieżka w archiwum.");
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    using var input = entry.Open();
+                    using var output = File.Create(target);
+                    input.CopyTo(output);
+                }
+            }
+            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+            Directory.Move(staging, baseDir);
+            var archiveName = Path.GetFileName(new Uri(sourceUrl).AbsolutePath);
+            File.WriteAllText(Path.Combine(_root, "mrirw-labels-source.json"), JsonSerializer.Serialize(new
+            {
+                source = pageUrl, download = sourceUrl, fileName = archiveName, retrievedAt = DateTimeOffset.UtcNow,
+                sizeBytes = bytes.Length, extractedFiles = extracted, sha256 = AgroChemDataSources.CalculateSha256(bytes)
+            }, JsonOptions));
+            return JsonSerializer.Serialize(new { success = true, fileName = archiveName, sizeBytes = bytes.Length, extractedFiles = extracted, documents = Directory.EnumerateFiles(baseDir, "*", SearchOption.AllDirectories).Count(f => new[] { ".pdf", ".doc", ".docx" }.Contains(Path.GetExtension(f).ToLowerInvariant())) }, JsonOptions);
+        }
+        catch (Exception ex) { return Error("Pobieranie etykiet MRiRW nie powiodło się: " + ex.Message); }
+    }
+
+    [JavascriptInterface, Export("getMriRwLabels")]
+    public string GetMriRwLabels(string query)
+    {
+        try
+        {
+            var dir = Path.Combine(_root, "mrirw-labels");
+            if (!Directory.Exists(dir)) return JsonSerializer.Serialize(new { success = true, downloaded = false, files = Array.Empty<string>() }, JsonOptions);
+            var term = (query ?? string.Empty).Trim();
+            var files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
+                .Where(f => new[] { ".pdf", ".doc", ".docx" }.Contains(Path.GetExtension(f).ToLowerInvariant()))
+                .Select(f => Path.GetRelativePath(dir, f).Replace('\\\\', '/'))
+                .Where(f => term.Length == 0 || f.Contains(term, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).Take(100).ToArray();
+            return JsonSerializer.Serialize(new { success = true, downloaded = true, files }, JsonOptions);
         }
         catch (Exception ex) { return Error(ex.Message); }
     }
