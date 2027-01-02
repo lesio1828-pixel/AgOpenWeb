@@ -715,12 +715,12 @@ public sealed class AgroChemBridge : Java.Lang.Object
                     var href = WebUtility.HtmlDecode(hrefMatch.Groups["url"].Value).Replace("\u200b", "").Trim();
                     var label = WebUtility.HtmlDecode(Regex.Replace(anchor.Groups["body"].Value, "<.*?>", " "))
                         .Replace("\u200b", " ").Replace('\u00a0', ' ').Trim();
-                    var searchable = Uri.UnescapeDataString(label + " " + href);
+                    var searchable = System.Uri.UnescapeDataString(label + " " + href);
                     var isLabelArchive = searchable.Contains("etykiet", StringComparison.OrdinalIgnoreCase);
                     var isZip = Regex.IsMatch(searchable, @"\.zip(?:[?#\s""']|$)", RegexOptions.IgnoreCase);
                     if (!isLabelArchive || !isZip) continue;
-                    if (!Uri.TryCreate(new Uri(pageUrl), href, out var absoluteUri)
-                        || absoluteUri.Scheme != Uri.UriSchemeHttps
+                    if (!System.Uri.TryCreate(new System.Uri(pageUrl), href, out var absoluteUri)
+                        || absoluteUri.Scheme != System.Uri.UriSchemeHttps
                         || !(absoluteUri.Host.Equals("gov.pl", StringComparison.OrdinalIgnoreCase)
                             || absoluteUri.Host.EndsWith(".gov.pl", StringComparison.OrdinalIgnoreCase))) continue;
                     candidates.Add((absoluteUri.ToString(), pageUrl, label));
