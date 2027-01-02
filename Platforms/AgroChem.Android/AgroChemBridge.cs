@@ -216,10 +216,81 @@ public sealed class AgroChemBridge : Java.Lang.Object
                 string.Equals(x.ProductName.Trim(), request.ProductName.Trim(), StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(x.Crop.Trim(), request.Crop.Trim(), StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(x.Target.Trim(), request.Target.Trim(), StringComparison.OrdinalIgnoreCase));
-            var result = AgroChemLabelValidationService.Validate(request, use);
+            if (use is not null)
+            {
+                var reviewedResult = AgroChemLabelValidationService.Validate(request, use);
+                return JsonSerializer.Serialize(new { success = true, result = reviewedResult }, JsonOptions);
+            }
+
+            // The MRiRW use register is useful for checking whether a product/use
+            // combination exists, but it is not the complete product label. Return
+            // a clearly partial result rather than silently treating it as a reviewed label.
+            var official = FindOfficialUse(request.ProductName, request.Crop, request.Target);
+            if (official is not null)
+            {
+                var issues = new List<AgroChemLabelValidationIssue>
+                {
+                    new("OFFICIAL_USE_FOUND", "Znaleziono zastosowanie w rejestrze MRiRW. Sprawdź szczegóły dawki i terminu poniżej.", false),
+                    new("FULL_LABEL_REQUIRED", "To nie jest pełna etykieta. Nie potwierdzono wszystkich warunków, ograniczeń ani dopuszczenia do zabiegu.", true)
+                };
+                if (string.IsNullOrWhiteSpace(request.Target))
+                    issues.Add(new("TARGET_MISSING", "Wpisz agrofaga lub cel zabiegu.", true));
+                var partial = new
+                {
+                    status = "PARTIALLY_VERIFIED",
+                    issues,
+                    sourceTitle = "Wyszukiwarka zastosowań MRiRW",
+                    sourceUrl = "https://www.gov.pl/web/rolnictwo/wyszukiwarka-srodkow-ochrony-roslin.",
+                    sourceRetrievedOn = DateOnly.FromDateTime(DateTime.Today),
+                    labelVersion = "Rejestr zastosowań MRiRW",
+                    officialUse = official
+                };
+                return JsonSerializer.Serialize(new { success = true, result = partial }, JsonOptions);
+            }
+
+            var result = AgroChemLabelValidationService.Validate(request, null);
             return JsonSerializer.Serialize(new { success = true, result }, JsonOptions);
         }
         catch (Exception ex) { return Error(ex.Message); }
+    }
+
+    private object? FindOfficialUse(string productName, string crop, string target)
+    {
+        if (string.IsNullOrWhiteSpace(productName) || string.IsNullOrWhiteSpace(crop) || string.IsNullOrWhiteSpace(target))
+            return null;
+        var path = Path.Combine(_root, "use-index.json");
+        if (!File.Exists(path)) return null;
+        using var index = JsonDocument.Parse(File.ReadAllText(path));
+        var root = index.RootElement;
+        if (!root.TryGetProperty("headers", out var headersElement) || headersElement.ValueKind != JsonValueKind.Array ||
+            !root.TryGetProperty("records", out var rows) || rows.ValueKind != JsonValueKind.Array) return null;
+        var headers = headersElement.EnumerateArray().Select(x => x.GetString() ?? "").ToArray();
+        string? Header(params string[] fragments) => headers.FirstOrDefault(h => fragments.Any(f => h.Contains(f, StringComparison.OrdinalIgnoreCase)));
+        var nameHeader = Header("nazwa");
+        var cropHeader = Header("uprawa");
+        var targetHeader = Header("agrofag", "cel");
+        var doseHeader = Header("dawka");
+        var termHeader = Header("termin");
+        var authorizationHeader = Header("nrzezw");
+        var validToHeader = Header("terminzezwdostosowania", "terminzastosowania");
+        if (nameHeader is null || cropHeader is null || targetHeader is null) return null;
+        string Get(JsonElement row, string? key) => key is not null && row.TryGetProperty(key, out var value) ? value.ToString().Trim() : "";
+        var match = rows.EnumerateArray().FirstOrDefault(row =>
+            row.ValueKind == JsonValueKind.Object &&
+            string.Equals(Get(row, nameHeader), productName.Trim(), StringComparison.OrdinalIgnoreCase) &&
+            Get(row, cropHeader).Contains(crop.Trim(), StringComparison.OrdinalIgnoreCase) &&
+            Get(row, targetHeader).Contains(target.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (match.ValueKind != JsonValueKind.Object) return null;
+        return new
+        {
+            productName = Get(match, nameHeader),
+            crop = Get(match, cropHeader),
+            target = Get(match, targetHeader),
+            dose = Get(match, doseHeader),
+            timing = Get(match, termHeader),
+            authorizationNumber = Get(match, authorizationHeader),
+            authorizationValidity = Get(match, validToHeader)
+        };
     }
 
     [JavascriptInterface, Export("saveTreatment")]
