@@ -501,12 +501,12 @@ public sealed class AgroChemBridge : Java.Lang.Object
                 .Replace('\u00a0', ' ').Trim();
             // Gov.pl inserts zero-width format characters into attachment names.
             // Normalize both visible text and href exactly like the WinForms importer.
-            var searchable = NormalizeMriRwHeader(label + " " + Uri.UnescapeDataString(href));
+            var searchable = NormalizeMriRwHeader(label + " " + System.Uri.UnescapeDataString(href));
             if (!searchable.Contains(normalizedHint, StringComparison.Ordinal)
                 || !searchable.Contains("xlsx", StringComparison.Ordinal))
                 continue;
-            if (!Uri.TryCreate(new Uri(pageUrl), href, out var uri)
-                || uri.Scheme != Uri.UriSchemeHttps
+            if (!System.Uri.TryCreate(new System.Uri(pageUrl), href, out var uri)
+                || uri.Scheme != System.Uri.UriSchemeHttps
                 || !(uri.Host.Equals("gov.pl", StringComparison.OrdinalIgnoreCase)
                     || uri.Host.EndsWith(".gov.pl", StringComparison.OrdinalIgnoreCase)))
                 continue;
