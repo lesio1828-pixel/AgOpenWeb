@@ -96,7 +96,8 @@ public sealed class AgroChemBridge : Java.Lang.Object
             var prefixKey = (prefix ?? string.Empty).Trim();
             if (prefixKey.Length == 0)
                 return JsonSerializer.Serialize(new { success = true, count = 0, suggestions = Array.Empty<object>() }, JsonOptions);
-            var suggestions = _labels.GetAll()
+            var catalog = _labels.GetAll();
+            var suggestions = catalog
                 .Where(x => (string.IsNullOrWhiteSpace(cropKey) || string.Equals(x.Crop.Trim(), cropKey, StringComparison.OrdinalIgnoreCase))
                     && x.ProductName.Trim().StartsWith(prefixKey, StringComparison.OrdinalIgnoreCase))
                 .GroupBy(x => new { x.AuthorizationNumber, x.ProductName, x.Crop, x.Target, x.LabelVersion })
@@ -112,7 +113,22 @@ public sealed class AgroChemBridge : Java.Lang.Object
                     x.AuthorizationValidFrom, x.AuthorizationValidTo, x.SourceTitle, x.SourceUrl,
                     x.SourceRetrievedOn, x.LabelVersion
                 }).ToArray();
-            return JsonSerializer.Serialize(new { success = true, count = suggestions.Length, suggestions }, JsonOptions);
+
+            // The MRiRW ZIP downloader stores original documents separately; it does not
+            // convert PDFs/DOC files into verified label rules. Offer matching source files
+            // as manual lookup results rather than inventing crop/dose recommendations.
+            var docsDir = Path.Combine(_root, "mrirw-labels");
+            var documents = Directory.Exists(docsDir)
+                ? Directory.EnumerateFiles(docsDir, "*", SearchOption.AllDirectories)
+                    .Where(f => new[] { ".pdf", ".doc", ".docx" }.Contains(Path.GetExtension(f).ToLowerInvariant()))
+                    .Select(f => new { FullPath = f, Name = Path.GetFileNameWithoutExtension(f), RelativePath = Path.GetRelativePath(docsDir, f).Replace('\\', '/') })
+                    .Where(x => x.Name.StartsWith(prefixKey, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+                    .Take(30)
+                    .Select(x => new { productName = x.Name, path = x.RelativePath })
+                    .ToArray()
+                : Array.Empty<object>();
+            return JsonSerializer.Serialize(new { success = true, count = suggestions.Length, suggestions, documentCount = documents.Length, documents, catalogCount = catalog.Count }, JsonOptions);
         }
         catch (Exception ex) { return Error(ex.Message); }
     }
