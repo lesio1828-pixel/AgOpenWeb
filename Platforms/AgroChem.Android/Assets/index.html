@@ -10,6 +10,37 @@
 <section id="page-spray" class="hidden"><div class="panel"><h2>Kalkulator zabiegu</h2><div class="grid"><div><label>Uprawa</label><select id="crop"><option>Pszenica ozima</option><option>Rzepak</option><option>Kukurydza</option><option>Żyto</option></select></div><div><label>Powierzchnia (ha)</label><input id="area" type="number" min="0" step="0.01" value="5"></div><div><label>Nazwa preparatu</label><input id="product" placeholder="Wpisz pierwszą literę nazwy środka" autocomplete="off"><div id="productautocomplete" class="muted" style="margin-top:5px"></div></div><div><label>Dawka</label><input id="dose" type="number" min="0" step="0.01" value="1"></div><div><label>Jednostka dawki</label><select id="doseunit"><option>l/ha</option><option>kg/ha</option><option>ml/ha</option><option>g/ha</option></select></div><div><label>Woda (l/ha)</label><input id="water" type="number" min="0" step="1" value="200"></div><div><label>Cel zabiegu / agrofag</label><input id="target" placeholder="Wybierz dokładne zastosowanie z etykiety"></div><div><label>Faza BBCH</label><input id="bbch" type="number" min="0" max="99" placeholder="np. 31"></div><div><label>Data zabiegu</label><input id="applicationdate" type="date"></div><div><label>Planowana data zbioru</label><input id="harvestdate" type="date"></div></div><div class="maptools"><button class="primary" id="calc">Oblicz ilości</button><button id="save">Zapisz zabieg</button></div><div class="panel" style="margin:12px 0 0"><div class="muted">Ilość preparatu</div><div class="result" id="totalproduct">—</div><div class="muted" style="margin-top:8px">Ilość wody</div><div class="result" id="totalwater">—</div></div><div class="maptools"><button id="validate">Sprawdź warunki etykiety</button></div><div id="labelresult" class="warning">Status etykiety: NOT_VERIFIED. Zaimportuj zweryfikowany katalog etykiet CSV, aby sprawdzić zastosowanie.</div><div class="panel" style="margin:12px 0 0"><h2>Katalog etykiet MRiRW</h2><button class="primary" id="downloadmrirw">Pobierz aktualne etykiety z MRiRW</button><div id="mrirwprogress" class="download-progress" role="progressbar" aria-label="Pobieranie etykiet" aria-valuetext="Pobieranie nieaktywne"><span></span></div><button id="downloadmrirwcatalog" type="button" style="margin-top:8px">Pobierz pełny rejestr preparatów i zastosowań MRiRW</button><div id="mrirwcatalogprogress" class="download-progress" role="progressbar" aria-label="Pobieranie rejestru preparatów" aria-valuetext="Pobieranie nieaktywne"><span></span></div><div id="mrirwcatalogstatus" class="muted" style="margin-top:6px">Pełny indeks nazw preparatów nie został jeszcze pobrany.</div><div id="mrirwstatus" class="muted" style="margin-top:8px">Archiwum etykiet nie zostało jeszcze pobrane.</div><label style="margin-top:10px">Szukaj pobranej etykiety</label><input id="mrirwsearch" placeholder="Nazwa preparatu lub fragment nazwy"><div id="mrirwfiles" class="muted" style="margin-top:8px">Po pobraniu pojawi się lista dokumentów PDF/DOC.</div><div class="muted" style="margin-top:10px">Pobranie zapisuje oryginalne dokumenty offline. Nie oznacza automatycznego odczytu ich treści ani potwierdzenia warunków zabiegu.</div><div style="height:1px;background:var(--line);margin:12px 0"></div><label>Importuj zweryfikowany katalog reguł CSV</label><input id="labelcsv" type="file" accept=".csv,text/csv"><div id="labelstatus" class="muted" style="margin-top:8px">Brak zaimportowanych danych reguł etykiet.</div></div><div class="warning">Dane rejestru MRiRW nie są pełną etykietą. Brak dokładnej, zweryfikowanej reguły oznacza NOT_VERIFIED — nie traktuj tego jako potwierdzenia dopuszczenia.</div></div></section>
 <section id="page-log" class="hidden"><div class="panel"><h2>Rejestr zabiegów</h2><div id="records" class="muted">Brak zapisanych zabiegów.</div></div></section>
 </main>
+<script>
+/* Niezależna nawigacja — działa także wtedy, gdy późniejszy skrypt mapy lub katalogu zgłosi błąd. */
+(function(){
+  function openTab(page){
+    if(!['map','spray','log'].includes(page)) return;
+    document.querySelectorAll('.tab[data-page]').forEach(function(b){
+      var active=b.getAttribute('data-page')===page;
+      b.classList.toggle('active',active);
+      b.setAttribute('aria-pressed',active?'true':'false');
+    });
+    ['map','spray','log'].forEach(function(name){
+      var section=document.getElementById('page-'+name);
+      if(section) section.classList.toggle('hidden',name!==page);
+    });
+    if(page==='map' && window.map && typeof window.map.invalidateSize==='function'){
+      setTimeout(function(){try{window.map.invalidateSize();}catch(e){}},120);
+    }
+    if(page==='log' && typeof window.renderRecords==='function'){
+      try{window.renderRecords();}catch(e){}
+    }
+  }
+  document.addEventListener('click',function(e){
+    var button=e.target && e.target.closest ? e.target.closest('.tab[data-page]') : null;
+    if(button){e.preventDefault();openTab(button.getAttribute('data-page'));}
+  },true);
+  document.addEventListener('touchend',function(e){
+    var button=e.target && e.target.closest ? e.target.closest('.tab[data-page]') : null;
+    if(button){e.preventDefault();openTab(button.getAttribute('data-page'));}
+  },{capture:true,passive:false});
+})();
+</script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.9.2/proj4.min.js"></script><script>
 const tabs=[...document.querySelectorAll('.tab')];
 function showPage(page){
