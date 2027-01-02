@@ -11,7 +11,17 @@
 <section id="page-log" class="hidden"><div class="panel"><h2>Rejestr zabiegów</h2><div id="records" class="muted">Brak zapisanych zabiegów.</div></div></section>
 </main>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.9.2/proj4.min.js"></script><script>
-const tabs=[...document.querySelectorAll('.tab')];tabs.forEach(b=>b.onclick=()=>{tabs.forEach(x=>x.classList.toggle('active',x===b));['map','spray','log'].forEach(p=>document.getElementById('page-'+p).classList.toggle('hidden',p!==b.dataset.page));if(b.dataset.page==='map'&&window.map)setTimeout(()=>map.invalidateSize(),100);if(b.dataset.page==='log')renderRecords()});
+const tabs=[...document.querySelectorAll('.tab')];
+function showPage(page){
+ if(!['map','spray','log'].includes(page))return;
+ tabs.forEach(b=>{const active=b.dataset.page===page;b.classList.toggle('active',active);b.setAttribute('aria-pressed',active?'true':'false');});
+ ['map','spray','log'].forEach(p=>{const section=document.getElementById('page-'+p);if(section)section.classList.toggle('hidden',p!==page);});
+ if(page==='map'&&window.map)setTimeout(()=>{try{map.invalidateSize();}catch{}},150);
+ if(page==='log'){try{renderRecords();}catch(e){const box=document.getElementById('records');if(box)box.textContent='Błąd odczytu rejestru: '+e.message;}}
+}
+document.querySelector('.tabs')?.addEventListener('click',e=>{const b=e.target.closest('.tab[data-page]');if(b){e.preventDefault();showPage(b.dataset.page);}});
+tabs.forEach(b=>{b.setAttribute('type','button');b.setAttribute('aria-pressed',b.classList.contains('active')?'true':'false');b.addEventListener('pointerup',e=>{e.preventDefault();showPage(b.dataset.page);});});
+window.addEventListener('error',e=>{const s=document.getElementById('mapstatus');if(s)s.textContent='Błąd interfejsu: '+(e.message||'JavaScript');});
 let map=null,marker=null,drawMode=false,drawPoints=[],draftPolygon=null,savedPolygon=null,parcelLayer=null,selectedParcels=[];const status=document.getElementById('mapstatus');
 if(window.L){map=L.map('map').setView([52.7568,22.1236],15);L.tileLayer.wms('https://mapy.geoportal.gov.pl/wss/service/PZGIK/ORTO/WMS/StandardResolution',{layers:'Raster',format:'image/jpeg',transparent:false,version:'1.3.0',attribution:'© GUGiK Geoportal',maxZoom:20}).addTo(map);map.on('click',e=>{if(!drawMode){identifyParcel(e.latlng)}if(drawMode){drawPoints.push([e.latlng.lat,e.latlng.lng]);if(draftPolygon)draftPolygon.remove();if(drawPoints.length>=3)draftPolygon=L.polygon(drawPoints,{color:'#9be0ad',weight:3,fillOpacity:.2}).addTo(map);status.textContent='Obrys ręczny: '+drawPoints.length+' punktów. Dodaj kolejne narożniki, a następnie wybierz „Zapisz pole”.';return}status.textContent='Wskazano punkt: '+e.latlng.lat.toFixed(6)+', '+e.latlng.lng.toFixed(6)+' — identyfikacja działki ULDK zostanie podłączona.';if(marker)marker.remove();marker=L.marker(e.latlng).addTo(map)});status.textContent='Mapa Geoportal — dotknij mapy, aby wskazać punkt.'}else status.textContent='Nie udało się załadować biblioteki mapy. Sprawdź połączenie z internetem.';
 document.getElementById('gps').onclick=()=>{if(!navigator.geolocation){status.textContent='GPS niedostępny w tej przeglądarce.';return}navigator.geolocation.getCurrentPosition(p=>{const ll=[p.coords.latitude,p.coords.longitude];map.setView(ll,17);if(marker)marker.remove();marker=L.marker(ll).addTo(map);status.textContent='Pozycja GPS: '+ll.map(x=>x.toFixed(6)).join(', ')},e=>status.textContent='Nie można pobrać GPS: '+e.message,{enableHighAccuracy:true,timeout:12000})};
