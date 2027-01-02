@@ -88,11 +88,22 @@ function findLabelSuggestions(){
   try{
     const r=JSON.parse(agrochem.getLabelSuggestions(crop,target));
     if(!r.success)throw new Error(r.error||'Błąd wyszukiwania');
-    if(!r.suggestions?.length){box.textContent=r.message||'Brak dokładnego dopasowania.';return;}
-    box.innerHTML='<div class="muted">'+esc(r.message||'')+'</div>'+r.suggestions.map((x,i)=>'<div class="record"><b>'+esc(x.productName)+'</b><div class="muted">Zezwolenie: '+esc(x.authorizationNumber)+' · '+esc(x.crop)+' · '+esc(x.target)+'</div><div>Zakres dawki: <b>'+esc(x.minimumDose)+'–'+esc(x.maximumDose)+' '+esc(x.doseUnit)+'</b></div><div class="muted">BBCH '+esc(x.minimumBbch)+'–'+esc(x.maximumBbch)+' · maks. '+esc(x.maximumApplications)+' zabiegów · karencja '+esc(x.preHarvestIntervalDays)+' dni</div><div class="muted">Ważność zezwolenia: '+esc(x.authorizationValidFrom)+' – '+esc(x.authorizationValidTo)+' · etykieta: '+esc(x.labelVersion)+' · pobrano źródło: '+esc(x.sourceRetrievedOn)+'</div><div class="muted">'+esc(x.sourceTitle)+'</div><button type="button" style="margin-top:7px" onclick="chooseSuggestedProduct('+i+')">Wybierz preparat</button></div>').join('');
-    window._agrochemSuggestions=r.suggestions;
+    if(!r.suggestions?.length&&!r.officialUseMatches?.length){box.textContent=r.message||'Brak dokładnego dopasowania.';return;}
+    box.innerHTML='<div class="muted">'+esc(r.message||'')+'</div>'+(r.suggestions||[]).map((x,i)=>'<div class="record"><b>'+esc(x.productName)+'</b><div class="muted">Zezwolenie: '+esc(x.authorizationNumber)+' · '+esc(x.crop)+' · '+esc(x.target)+'</div><div>Zakres dawki: <b>'+esc(x.minimumDose)+'–'+esc(x.maximumDose)+' '+esc(x.doseUnit)+'</b></div><div class="muted">BBCH '+esc(x.minimumBbch)+'–'+esc(x.maximumBbch)+' · maks. '+esc(x.maximumApplications)+' zabiegów · karencja '+esc(x.preHarvestIntervalDays)+' dni</div><div class="muted">Ważność zezwolenia: '+esc(x.authorizationValidFrom)+' – '+esc(x.authorizationValidTo)+' · etykieta: '+esc(x.labelVersion)+' · pobrano źródło: '+esc(x.sourceRetrievedOn)+'</div><div class="muted">'+esc(x.sourceTitle)+'</div><button type="button" style="margin-top:7px" onclick="chooseSuggestedProduct('+i+')">Wybierz preparat</button></div>').join('');
+    if(r.officialUseMatches?.length){
+      box.innerHTML+='<div class="muted" style="margin-top:12px">Zastosowania z oficjalnego pliku źródłowego MRiRW ('+r.officialUseCount+'). To dane zastosowań, nie pełna etykieta — dawkę i ograniczenia sprawdź w aktualnym dokumencie.</div>'+r.officialUseMatches.map((x,i)=>'<div class="record"><b>'+esc(x.productName)+'</b><div class="muted">'+esc(x.crop)+' · '+esc(x.target)+'</div><button type="button" style="margin-top:7px" onclick="chooseOfficialUse('+i+')">Wybierz nazwę i cel</button></div>').join('');
+      window._agrochemOfficialUses=r.officialUseMatches;
+    }
+    window._agrochemSuggestions=r.suggestions||[];
   }catch(e){box.textContent='Nie udało się wyszukać preparatów: '+e.message;}
 }
+window.chooseOfficialUse=function(i){
+  const x=window._agrochemOfficialUses?.[i];if(!x)return;
+  document.getElementById('product').value=x.productName;
+  document.getElementById('target').value=x.target;
+  document.getElementById('productautocomplete').innerHTML='<b>'+esc(x.productName)+'</b><div class="muted">Zastosowanie znalezione w pliku źródłowym MRiRW: '+esc(x.crop)+' · '+esc(x.target)+'. Nie potwierdzono dawki ani warunków — sprawdź aktualną etykietę.</div>';
+  lastLabelStatus='NOT_VERIFIED';
+};
 window.chooseSuggestedProduct=function(i){
   const x=window._agrochemSuggestions?.[i];if(!x)return;
   document.getElementById('product').value=x.productName;
