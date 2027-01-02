@@ -493,7 +493,7 @@ public sealed class AgroChemBridge : Java.Lang.Object
             RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant))
         {
             var attrs = anchor.Groups["attrs"].Value;
-            var hrefMatch = Regex.Match(attrs, "\\bhref\\s*=\\s*[\""'](?<url>[^\""']+)[\""']",
+            var hrefMatch = Regex.Match(attrs, @"\bhref\s*=\s*[""'](?<url>[^""']+)[""']",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             if (!hrefMatch.Success) continue;
             var href = WebUtility.HtmlDecode(hrefMatch.Groups["url"].Value).Trim();
