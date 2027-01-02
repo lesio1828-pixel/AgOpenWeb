@@ -107,7 +107,7 @@ public sealed class AgroChemBridge : Java.Lang.Object
             using var page = Http.GetAsync(pageUrl).GetAwaiter().GetResult();
             page.EnsureSuccessStatusCode();
             var html = page.Content.ReadAsStringAsync().GetAwaiter().GetResult();
-            var links = Regex.Matches(html, @"href\\s*=\\s*[""']([^""']+\.zip(?:\?[^""']*)?)[""']", RegexOptions.IgnoreCase)
+            var links = Regex.Matches(html, @"href\s*=\s*[""']([^""']+\.zip(?:\?[^""']*)?)[""']", RegexOptions.IgnoreCase)
                 .Select(m => WebUtility.HtmlDecode(m.Groups[1].Value))
                 .Where(x => x.Contains("etykiet", StringComparison.OrdinalIgnoreCase) || x.Contains("zezwolen", StringComparison.OrdinalIgnoreCase))
                 .ToArray();
@@ -170,7 +170,7 @@ public sealed class AgroChemBridge : Java.Lang.Object
             var term = (query ?? string.Empty).Trim();
             var files = Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
                 .Where(f => new[] { ".pdf", ".doc", ".docx" }.Contains(Path.GetExtension(f).ToLowerInvariant()))
-                .Select(f => Path.GetRelativePath(dir, f).Replace('\\\\', '/'))
+                .Select(f => Path.GetRelativePath(dir, f).Replace('\\', '/'))
                 .Where(f => term.Length == 0 || f.Contains(term, StringComparison.OrdinalIgnoreCase))
                 .OrderBy(f => f, StringComparer.OrdinalIgnoreCase).Take(100).ToArray();
             return JsonSerializer.Serialize(new { success = true, downloaded = true, files }, JsonOptions);
