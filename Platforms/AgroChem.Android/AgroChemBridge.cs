@@ -27,7 +27,42 @@ public sealed class AgroChemBridge : Java.Lang.Object
     private readonly AgroChemLabelCatalog _labels;
     private readonly string _root;
     private readonly Activity _activity;
-    private static readonly HttpClient Http = new(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All }) { Timeout = TimeSpan.FromMinutes(5) };
+    private static readonly HttpClient Http = CreateHttpClient();
+
+    private static HttpClient CreateHttpClient()
+    {
+        var client = new HttpClient(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All })
+        {
+            Timeout = TimeSpan.FromMinutes(15)
+        };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("AgroChem-GPS/1.0 (Android; MRiRW public data downloader)");
+        client.DefaultRequestHeaders.Accept.ParseAdd("text/html,application/zip,application/octet-stream,*/*");
+        return client;
+    }
+
+    // Port of the resilient WinForms download policy: 15-minute timeout and three attempts.
+    private static HttpResponseMessage GetWithRetry(string url, HttpCompletionOption option = HttpCompletionOption.ResponseContentRead)
+    {
+        Exception? last = null;
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            try
+            {
+                var response = Http.GetAsync(url, option).GetAwaiter().GetResult();
+                if (response.IsSuccessStatusCode) return response;
+                var status = (int)response.StatusCode;
+                response.Dispose();
+                throw new HttpRequestException($"Serwer MRiRW zwrócił HTTP {status}.");
+            }
+            catch (Exception ex) when (attempt < 3)
+            {
+                last = ex;
+                Thread.Sleep(TimeSpan.FromSeconds(attempt * 2));
+            }
+            catch (Exception ex) { last = ex; }
+        }
+        throw new HttpRequestException("Nie udało się pobrać danych MRiRW po 3 próbach.", last);
+    }
 
     public AgroChemBridge(Activity activity)
     {
@@ -109,25 +144,53 @@ public sealed class AgroChemBridge : Java.Lang.Object
     {
         try
         {
-            const string pageUrl = "https://www.gov.pl/web/rolnictwo/rejestr-rodkow-ochrony-roslin";
-            using var page = Http.GetAsync(pageUrl).GetAwaiter().GetResult();
-            page.EnsureSuccessStatusCode();
-            var html = page.Content.ReadAsStringAsync().GetAwaiter().GetResult();
-            var links = Regex.Matches(html, @"href\s*=\s*[""']([^""']+\.zip(?:\?[^""']*)?)[""']", RegexOptions.IgnoreCase)
-                .Select(m => WebUtility.HtmlDecode(m.Groups[1].Value))
-                .Where(x => x.Contains("etykiet", StringComparison.OrdinalIgnoreCase) || x.Contains("zezwolen", StringComparison.OrdinalIgnoreCase))
-                .ToArray();
-            if (links.Length == 0)
-                return Error("MRiRW nie udostępniło na stronie rejestru linku do archiwum ZIP etykiet. Spróbuj ponownie później.");
-            var sourceUrl = new System.Uri(new System.Uri(pageUrl), links[0]).ToString();
-            using var response = Http.GetAsync(sourceUrl, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
-            response.EnsureSuccessStatusCode();
-            var bytes = response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
+            const string registerUrl = "https://www.gov.pl/web/rolnictwo/rejestr-rodkow-ochrony-roslin";
+            const string labelsUrl = "https://www.gov.pl/web/rolnictwo/etykiety-srodkow-ochrony-roslin.";
+            var candidatePages = new[] { registerUrl, labelsUrl };
+            var candidates = new List<(string Url, string Page)>();
+
+            // MRiRW publishes the bulk ZIP in the register. The separate labels page is
+            // also checked because the portal sometimes changes the placement of attachments.
+            foreach (var pageUrl in candidatePages)
+            {
+                using var page = GetWithRetry(pageUrl);
+                var html = WebUtility.HtmlDecode(page.Content.ReadAsStringAsync().GetAwaiter().GetResult());
+                foreach (Match anchor in Regex.Matches(html, @"<a\\b[^>]*href\\s*=\\s*[""']([^""']+)[""'][^>]*>(.*?)</a>", RegexOptions.IgnoreCase | RegexOptions.Singleline))
+                {
+                    var href = WebUtility.HtmlDecode(anchor.Groups[1].Value).Replace("\\u200b", "").Trim();
+                    var label = Regex.Replace(anchor.Groups[2].Value, "<.*?>", " ");
+                    label = WebUtility.HtmlDecode(label).Replace("\\u200b", " ");
+                    if (!href.Contains(".zip", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!(href.Contains("etykiet", StringComparison.OrdinalIgnoreCase)
+                        || href.Contains("zezwolen", StringComparison.OrdinalIgnoreCase)
+                        || label.Contains("etykiet", StringComparison.OrdinalIgnoreCase)
+                        || label.Contains("zezwolen", StringComparison.OrdinalIgnoreCase))) continue;
+                    var absolute = new System.Uri(new System.Uri(pageUrl), href).ToString();
+                    candidates.Add((absolute, pageUrl));
+                }
+            }
+
+            var selected = candidates
+                .DistinctBy(x => x.Url, StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(x => x.Url.Contains("etykiet", StringComparison.OrdinalIgnoreCase))
+                .FirstOrDefault();
+            if (string.IsNullOrWhiteSpace(selected.Url))
+                return Error("Nie znaleziono archiwum ZIP etykiet na stronach MRiRW. Nie zmieniono dotychczas pobranych danych.");
+
+            byte[] bytes;
+            using (var response = GetWithRetry(selected.Url, HttpCompletionOption.ResponseHeadersRead))
+            using (var input = response.Content.ReadAsStream())
+            using (var output = new MemoryStream())
+            {
+                input.CopyTo(output);
+                bytes = output.ToArray();
+            }
+
             if (bytes.Length < 1000 || bytes.Length > 250 * 1024 * 1024)
-                return Error("Pobrany plik ma nieprawidłowy rozmiar.");
+                return Error("Pobrany plik ma nieprawidłowy rozmiar (" + bytes.Length + " B). Dotychczasowe etykiety pozostawiono bez zmian.");
             using (var probe = new MemoryStream(bytes))
             using (var zip = new ZipArchive(probe, ZipArchiveMode.Read))
-                if (zip.Entries.Count == 0) return Error("Archiwum etykiet jest puste lub uszkodzone.");
+                if (zip.Entries.Count == 0) return Error("Pobrany ZIP jest pusty. Dotychczasowe etykiety pozostawiono bez zmian.");
 
             var baseDir = Path.Combine(_root, "mrirw-labels");
             var staging = baseDir + ".new";
@@ -135,9 +198,10 @@ public sealed class AgroChemBridge : Java.Lang.Object
             Directory.CreateDirectory(staging);
             var extracted = 0;
             var total = 0L;
-            using (var stream = new MemoryStream(bytes))
-            using (var archive = new ZipArchive(stream, ZipArchiveMode.Read))
+            try
             {
+                using var stream = new MemoryStream(bytes);
+                using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
                 foreach (var entry in archive.Entries)
                 {
                     if (string.IsNullOrEmpty(entry.Name)) continue;
@@ -152,18 +216,25 @@ public sealed class AgroChemBridge : Java.Lang.Object
                     using var output = File.Create(target);
                     input.CopyTo(output);
                 }
+                // Replace the previous archive only after the new archive has been fully downloaded and extracted.
+                if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
+                Directory.Move(staging, baseDir);
             }
-            if (Directory.Exists(baseDir)) Directory.Delete(baseDir, true);
-            Directory.Move(staging, baseDir);
-            var archiveName = Path.GetFileName(new System.Uri(sourceUrl).AbsolutePath);
+            catch
+            {
+                if (Directory.Exists(staging)) Directory.Delete(staging, true);
+                throw;
+            }
+
+            var archiveName = Path.GetFileName(new System.Uri(selected.Url).AbsolutePath);
             File.WriteAllText(Path.Combine(_root, "mrirw-labels-source.json"), JsonSerializer.Serialize(new
             {
-                source = pageUrl, download = sourceUrl, fileName = archiveName, retrievedAt = DateTimeOffset.UtcNow,
+                source = selected.Page, download = selected.Url, fileName = archiveName, retrievedAt = DateTimeOffset.UtcNow,
                 sizeBytes = bytes.Length, extractedFiles = extracted, sha256 = AgroChemDataSources.CalculateSha256(bytes)
             }, JsonOptions));
             return JsonSerializer.Serialize(new { success = true, fileName = archiveName, sizeBytes = bytes.Length, extractedFiles = extracted, documents = Directory.EnumerateFiles(baseDir, "*", SearchOption.AllDirectories).Count(f => new[] { ".pdf", ".doc", ".docx" }.Contains(Path.GetExtension(f).ToLowerInvariant())) }, JsonOptions);
         }
-        catch (Exception ex) { return Error("Pobieranie etykiet MRiRW nie powiodło się: " + ex.Message); }
+        catch (Exception ex) { return Error("Pobieranie etykiet MRiRW nie powiodło się: " + ex.Message + ". Poprzednie etykiety pozostawiono bez zmian."); }
     }
 
     [JavascriptInterface, Export("getMriRwLabels")]
