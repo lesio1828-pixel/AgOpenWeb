@@ -61,6 +61,17 @@ public sealed class MainActivity : Activity
 
     private sealed class AgroChemChromeClient(MainActivity activity) : WebChromeClient
     {
+        public override bool OnConsoleMessage(ConsoleMessage? consoleMessage)
+        {
+            if (consoleMessage is not null && consoleMessage.MessageLevel() is ConsoleMessage.MessageLevel.Error or ConsoleMessage.MessageLevel.Warning)
+            {
+                var message = JsonSerializer.Serialize("Błąd JavaScript: " + consoleMessage.Message() + " (wiersz " + consoleMessage.LineNumber() + ")");
+                activity.RunOnUiThread(() => activity._web?.EvaluateJavascript(
+                    "(()=>{const s=document.getElementById('mapstatus');if(s)s.textContent=" + message + ";})()", null));
+            }
+            return true;
+        }
+
         public override void OnGeolocationPermissionsShowPrompt(string? origin, GeolocationPermissions.ICallback? callback)
         {
             var fine = activity.CheckSelfPermission(global::Android.Manifest.Permission.AccessFineLocation) == global::Android.Content.PM.Permission.Granted;
