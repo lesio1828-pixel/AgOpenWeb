@@ -119,7 +119,7 @@ public sealed class AgroChemBridge : Java.Lang.Object
                 .ToArray();
             if (links.Length == 0)
                 return Error("MRiRW nie udostępniło na stronie rejestru linku do archiwum ZIP etykiet. Spróbuj ponownie później.");
-            var sourceUrl = new Uri(new Uri(pageUrl), links[0]).ToString();
+            var sourceUrl = new System.Uri(new System.Uri(pageUrl), links[0]).ToString();
             using var response = Http.GetAsync(sourceUrl, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
             response.EnsureSuccessStatusCode();
             var bytes = response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
@@ -197,7 +197,7 @@ public sealed class AgroChemBridge : Java.Lang.Object
             var ext = Path.GetExtension(file).ToLowerInvariant();
             var mime = ext switch { ".pdf" => "application/pdf", ".doc" => "application/msword", ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document", _ => throw new InvalidDataException("Nieobsługiwany format etykiety.") };
             var token = Convert.ToBase64String(Encoding.UTF8.GetBytes(Path.GetRelativePath(dir, file))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-            var uri = Android.Net.Uri.Parse("content://com.agrochem.gps.files/label/" + token);
+            var uri = global::Android.Net.Uri.Parse("content://com.agrochem.gps.files/label/" + token);
             var intent = new Intent(Intent.ActionView);
             intent.SetDataAndType(uri, mime);
             intent.AddFlags(ActivityFlags.GrantReadUriPermission);
