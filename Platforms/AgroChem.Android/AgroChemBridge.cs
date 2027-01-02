@@ -104,7 +104,7 @@ public sealed class AgroChemBridge : Java.Lang.Object
                 : Array.Empty<string>();
             var registeredMatches = registeredProducts
                 .Where(x => x.StartsWith(prefixKey, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).Take(30).ToArray();
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
             var suggestions = catalog
                 .Where(x => (string.IsNullOrWhiteSpace(cropKey) || string.Equals(x.Crop.Trim(), cropKey, StringComparison.OrdinalIgnoreCase))
                     && x.ProductName.Trim().StartsWith(prefixKey, StringComparison.OrdinalIgnoreCase))
@@ -304,11 +304,11 @@ public sealed class AgroChemBridge : Java.Lang.Object
                 }
                 if (names.Count > 0) break;
             }
-            var distinctNames = names.Distinct(StringComparer.OrdinalIgnoreCase)
+            var registerNames = names.Distinct(StringComparer.OrdinalIgnoreCase)
                 .OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).ToArray();
-            if (distinctNames.Length < 100)
+            if (registerNames.Length < 100)
                 throw new InvalidDataException("Rejestr MRiRW nie zawiera kompletnej kolumny nazw preparatów (odczytano "
-                    + distinctNames.Length + "). Poprzedni indeks pozostawiono bez zmian.");
+                    + registerNames.Length + "). Poprzedni indeks pozostawiono bez zmian.");
 
             var requiredHeaders = new[]
             {
@@ -350,6 +350,17 @@ public sealed class AgroChemBridge : Java.Lang.Object
             if (uses is null || uses.Count < 100)
                 throw new InvalidDataException("Nie znaleziono kompletnego arkusza zastosowań MRiRW lub zawiera on zbyt mało rekordów ("
                     + (uses?.Count ?? 0) + "). Poprzedni indeks pozostawiono bez zmian.");
+
+            // WinForms autocomplete combines names from BOTH official sources:
+            // the authorization register and the use-search export. The latter
+            // contains products omitted from the authorization workbook.
+            var distinctNames = registerNames
+                .Concat(uses.Select(record => record.TryGetValue("nazwa", out var name) ? name : ""))
+                .Where(name => !string.IsNullOrWhiteSpace(name))
+                .Select(name => name.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase)
+                .ToArray();
 
             var retrieved = DateTimeOffset.UtcNow;
             WriteJsonAtomically(Path.Combine(_root, "product-index.json"), distinctNames);
