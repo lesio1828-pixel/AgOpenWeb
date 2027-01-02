@@ -590,6 +590,26 @@ public sealed class AgroChemBridge : Java.Lang.Object
         File.Move(temp, path, overwrite: true);
     }
 
+    [JavascriptInterface, Export("startDownloadMriRwLabels")]
+    public void StartDownloadMriRwLabels()
+    {
+        _ = Task.Run(() =>
+        {
+            var result = DownloadMriRwLabels();
+            if (_activity is MainActivity main) main.NotifyDownloadFinished("labels", result);
+        });
+    }
+
+    [JavascriptInterface, Export("startDownloadMriRwCatalog")]
+    public void StartDownloadMriRwCatalog()
+    {
+        _ = Task.Run(() =>
+        {
+            var result = DownloadMriRwCatalog();
+            if (_activity is MainActivity main) main.NotifyDownloadFinished("catalog", result);
+        });
+    }
+
     [JavascriptInterface, Export("downloadMriRwLabels")]
     public string DownloadMriRwLabels()
     {
