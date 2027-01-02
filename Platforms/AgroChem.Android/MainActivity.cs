@@ -63,7 +63,7 @@ public sealed class MainActivity : Activity
     {
         public override bool OnConsoleMessage(ConsoleMessage? consoleMessage)
         {
-            if (consoleMessage is not null && consoleMessage.MessageLevel() == ConsoleMessage.MessageLevel.Error || consoleMessage.MessageLevel() == ConsoleMessage.MessageLevel.Warning)
+            if (consoleMessage is not null)
             {
                 var message = JsonSerializer.Serialize("Błąd JavaScript: " + consoleMessage.Message() + " (wiersz " + consoleMessage.LineNumber() + ")");
                 activity.RunOnUiThread(() => activity._web?.EvaluateJavascript(
